@@ -270,7 +270,9 @@ GUARD_PLUGIN=""
 mkdir -p "$RUN/bin"
 # shellcheck source=claude-shim.sh
 . "$HERE/claude-shim.sh"
-write_claude_shim "$RUN/bin/claude" "$REAL_CLAUDE" "$RUN/claude-calls.log" "$GUARD_PLUGIN"
+TOKEN_FILE=""
+[ -z "${ANTHROPIC_API_KEY:-}" ] && [ -f "$BENCH/.auth-token" ] && TOKEN_FILE="$BENCH/.auth-token"
+write_claude_shim "$RUN/bin/claude" "$REAL_CLAUDE" "$RUN/claude-calls.log" "$GUARD_PLUGIN" "$TOKEN_FILE"
 ( cd "$WORK" && perl -e 'alarm shift @ARGV; exec @ARGV' -- "$TIMEOUT" env -i \
     PATH="$RUN/bin:$PATH" HOME="$HOME" TERM="${TERM:-dumb}" LANG="${LANG:-en_US.UTF-8}" SHELL="${SHELL:-/bin/bash}" \
     XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" \

@@ -11,11 +11,17 @@
 #     factory's kill guard covers it even when the builder forgot (phase-3.md 3.4) and the plugin's finish and
 #     subagent guards stay inert there. Calls with --plugin-dir (the builder itself) and subcommands without -p
 #     (`claude plugin eval`) pass through unchanged.
+#   - with <token-file>, a call that inherits no credential loads CLAUDE_CODE_OAUTH_TOKEN from it: Claude Code does
+#     not pass that variable to the commands a build runs, so the build's executors, judges and gate (nested
+#     `claude -p`) were not logged in on subscription auth, while an ANTHROPIC_API_KEY reached them.
 write_claude_shim() {
-  local out="$1" real="$2" calls="$3" plugin="${4:-}"
+  local out="$1" real="$2" calls="$3" plugin="${4:-}" token="${5:-}"
   cat >"$out" <<SHIM
 #!/bin/sh
 printf '%s\n' "\$(date +%s)" >>"$calls"
+if [ -n "$token" ] && [ -z "\${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -z "\${ANTHROPIC_API_KEY:-}" ] && [ -f "$token" ]; then
+  CLAUDE_CODE_OAUTH_TOKEN="\$(cat "$token")"; export CLAUDE_CODE_OAUTH_TOKEN
+fi
 print=0 loaded=0
 for arg do
   shift
