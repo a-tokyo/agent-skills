@@ -13,7 +13,8 @@
 #     (`claude plugin eval`) pass through unchanged.
 #   - with <token-file>, a call that inherits no credential loads CLAUDE_CODE_OAUTH_TOKEN from it: Claude Code does
 #     not pass that variable to the commands a build runs, so the build's executors, judges and gate (nested
-#     `claude -p`) were not logged in on subscription auth, while an ANTHROPIC_API_KEY reached them.
+#     `claude -p`) were not logged in on subscription auth, while an ANTHROPIC_API_KEY reached them. On that
+#     auth a nested --dangerously-skip-permissions becomes --permission-mode auto (an org policy can refuse bypass).
 write_claude_shim() {
   local out="$1" real="$2" calls="$3" plugin="${4:-}" token="${5:-}"
   cat >"$out" <<SHIM
@@ -29,6 +30,9 @@ for arg do
     -p|--print) print=1 ;;
     --plugin-dir|--plugin-dir=*) loaded=1 ;;
   esac
+  if [ "\$arg" = "--dangerously-skip-permissions" ] && [ -n "\${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -z "\${ANTHROPIC_API_KEY:-}" ]; then
+    set -- "\$@" --permission-mode auto; continue
+  fi
   [ "\$arg" = "--no-session-persistence" ] || set -- "\$@" "\$arg"
 done
 if [ -n "$plugin" ] && [ \$print = 1 ] && [ \$loaded = 0 ]; then

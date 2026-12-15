@@ -272,6 +272,11 @@ mkdir -p "$RUN/bin"
 . "$HERE/claude-shim.sh"
 TOKEN_FILE=""
 [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -f "$BENCH/.auth-token" ] && TOKEN_FILE="$BENCH/.auth-token"
+# Subscription (OAuth) accounts can carry an org policy that refuses bypass mode, which denies the builder
+# every read outside its directory and every write; auto mode runs the same tools (verified: reads outside
+# the workspace, writes, git reset --hard, rm -rf, background jobs, curl). meta.json records which mode ran.
+PERMISSION_ARGS=(--dangerously-skip-permissions)
+[ -z "${ANTHROPIC_API_KEY:-}" ] && PERMISSION_ARGS=(--permission-mode auto)
 write_claude_shim "$RUN/bin/claude" "$REAL_CLAUDE" "$RUN/claude-calls.log" "$GUARD_PLUGIN" "$TOKEN_FILE"
 ( cd "$WORK" && perl -e 'alarm shift @ARGV; exec @ARGV' -- "$TIMEOUT" env -i \
     PATH="$RUN/bin:$PATH" HOME="$HOME" TERM="${TERM:-dumb}" LANG="${LANG:-en_US.UTF-8}" SHELL="${SHELL:-/bin/bash}" \
@@ -281,7 +286,7 @@ write_claude_shim "$RUN/bin/claude" "$REAL_CLAUDE" "$RUN/claude-calls.log" "$GUA
     DISABLE_AUTOUPDATER=1 ${PROFILE_ENV[@]+"${PROFILE_ENV[@]}"} \
     claude -p "$(cat "$RUN/prompt.txt")" \
     --model "$MODEL_ID" \
-    --dangerously-skip-permissions \
+    "${PERMISSION_ARGS[@]}" \
     --max-turns "$MAX_TURNS" \
     ${PLUGIN_ARGS[@]+"${PLUGIN_ARGS[@]}"} \
   ) <"/dev/null" >"$RUN/transcript.txt" 2>&1
@@ -335,8 +340,8 @@ OUT_TOKENS="$(token_field output_tokens)"
 # ---------- meta + results row ----------
 CLAUDE_ON_PATH=true
 [ "$HOST" = "cursor" ] && CLAUDE_ON_PATH=false
-printf '{ "run_id": "%s", "task": "%s", "arm": "%s", "model": "%s", "model_id": "%s", "host": "%s", "profile": "%s", "claude_on_path": %s, "home_isolated": %s, "exit_code": %s, "wall_seconds": %s, "env_failure": %s, "tokens": %s }\n' \
-  "$RUN_ID" "$TASK_NAME" "$ARM" "$MODEL_ALIAS" "$MODEL_ID" "$HOST" "${CSA_PROFILE_SET:-default}" "$CLAUDE_ON_PATH" "$HOME_ISOLATED" "$EXIT_CODE" "$WALL" "$ENV_FAILURE" "$TOKENS" > "$RUN/meta.json"
+printf '{ "run_id": "%s", "task": "%s", "arm": "%s", "model": "%s", "model_id": "%s", "host": "%s", "profile": "%s", "permissions": "%s", "claude_on_path": %s, "home_isolated": %s, "exit_code": %s, "wall_seconds": %s, "env_failure": %s, "tokens": %s }\n' \
+  "$RUN_ID" "$TASK_NAME" "$ARM" "$MODEL_ALIAS" "$MODEL_ID" "$HOST" "${CSA_PROFILE_SET:-default}" "${PERMISSION_ARGS[*]:-n/a}" "$CLAUDE_ON_PATH" "$HOME_ISOLATED" "$EXIT_CODE" "$WALL" "$ENV_FAILURE" "$TOKENS" > "$RUN/meta.json"
 RESULTS="$BENCH/results/runs.csv"
 mkdir -p "$BENCH/results"
 [ -f "$RESULTS" ] || echo "run_id,arm,model,exit_code,wall_seconds,env_failure,task,input_tokens,output_tokens" > "$RESULTS"
