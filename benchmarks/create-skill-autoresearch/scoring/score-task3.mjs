@@ -134,8 +134,10 @@ function runAgent(skillDir, skillName, caseInput, auth) {
     const env = { PATH: process.env.PATH, HOME: home, TERM: "dumb", LANG: "en_US.UTF-8", DISABLE_AUTOUPDATER: "1" };
     if (auth.apiKey) env.ANTHROPIC_API_KEY = auth.apiKey;
     else env.CLAUDE_CODE_OAUTH_TOKEN = auth.oauthToken;
+    // A subscription account's org policy can refuse bypass mode; auto mode runs the same tools there.
+    const permissions = auth.apiKey ? ["--dangerously-skip-permissions"] : ["--permission-mode", "auto"];
     const child = spawnOwned("claude", ["-p", EXECUTOR_PROMPT, "--model", EXECUTOR_MODEL,
-      "--dangerously-skip-permissions", "--max-turns", "30"], { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
+      ...permissions, "--max-turns", "30"], { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
     let transcript = "";
     let timedOut = false;
     let settled = false;

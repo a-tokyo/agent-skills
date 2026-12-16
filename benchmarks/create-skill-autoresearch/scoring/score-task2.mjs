@@ -181,8 +181,10 @@ function runAgent(skillDir, skillName, caseInput, auth) {
     const env = { PATH: process.env.PATH, HOME: home, TERM: "dumb", LANG: "en_US.UTF-8", DISABLE_AUTOUPDATER: "1" };
     if (auth.apiKey) env.ANTHROPIC_API_KEY = auth.apiKey;
     else env.CLAUDE_CODE_OAUTH_TOKEN = auth.oauthToken;
+    // A subscription account's org policy can refuse bypass mode; auto mode runs the same tools there.
+    const permissions = auth.apiKey ? ["--dangerously-skip-permissions"] : ["--permission-mode", "auto"];
     const child = spawnOwned("claude", ["-p", EXECUTOR_PROMPT, "--model", EXECUTOR_MODEL,
-      "--dangerously-skip-permissions", "--max-turns", "30"], { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
+      ...permissions, "--max-turns", "30"], { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
     let transcript = "";
     let timedOut = false;
     let settled = false;
@@ -211,7 +213,11 @@ export const INFRA_ERROR_RE =
   /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network error|socket hang up|503 Service|429 Too Many|fetch failed|API Error: Connection closed|overloaded_error/i;
 
 // Pure: a run without po.json is worth one retry when it timed out or exited non-zero.
-export const isRetryable = ({ poWritten, timedOut, code }) => !poWritten && (timedOut || code !== 0);
+// A permission-blocked executor (an org policy refusing bypass mode, a prompt nobody can answer) exits 0 with no
+// output: that is the environment failing, not the skill.
+export const PERMISSION_BLOCK_RE = /requires approval|haven't granted it yet|requested permissions to (?:read|write|use)/i;
+export const isRetryable = ({ poWritten, timedOut, code, transcript = "" }) =>
+  !poWritten && (timedOut || code !== 0 || PERMISSION_BLOCK_RE.test(transcript));
 
 // Executor-only infrastructure signatures beyond run-arm.sh's: a rejected credential, or claude not starting.
 export const EXECUTOR_INFRA_RE = /authentication_error|invalid api key|\[spawn error\]/i;
@@ -219,7 +225,8 @@ export const EXECUTOR_INFRA_RE = /authentication_error|invalid api key|\[spawn e
 // Pure: a run without po.json that timed out or exited non-zero measured the environment, not the skill, only
 // when its transcript carries an infrastructure signature; otherwise it is the skill's result and scores 0.
 export const isExecutorFault = ({ poWritten, timedOut, code, transcript = "" }) =>
-  !poWritten && (timedOut || code !== 0) && (INFRA_ERROR_RE.test(transcript) || EXECUTOR_INFRA_RE.test(transcript));
+  !poWritten && (PERMISSION_BLOCK_RE.test(transcript)
+    || ((timedOut || code !== 0) && (INFRA_ERROR_RE.test(transcript) || EXECUTOR_INFRA_RE.test(transcript))));
 
 // Runs one executor job via `attempt(n)`, retrying a retryable run once; a second fault is an env failure.
 export async function runWithRetry(attempt) {

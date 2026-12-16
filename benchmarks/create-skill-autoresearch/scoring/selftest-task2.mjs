@@ -47,6 +47,9 @@ expect("non-zero exit without po.json and with an infra error is a fault", isExe
 expect("non-zero exit without po.json or an infra signature is scored", !isExecutorFault(crashed));
 expect("an auth error is a fault", isExecutorFault({ ...crashed, transcript: '{"type":"authentication_error"}' }));
 expect("claude failing to spawn is a fault", isExecutorFault({ ...crashed, code: null, transcript: "\n[spawn error] spawn claude ENOENT" }));
+const blocked = { poWritten: false, timedOut: false, code: 0, raw: "", transcript: "The script was refused with \"This command requires approval\"." };
+expect("a permission-blocked run with no output is a fault", isExecutorFault(blocked));
+expect("a permission-blocked run with output is scored", !isExecutorFault({ ...blocked, poWritten: true }));
 expect("an infra word with po.json written is scored", !isExecutorFault({ ...fault, poWritten: true }));
 expect("timeout without po.json or an infra error is scored", !isExecutorFault(spun));
 expect("timeout with an infra error is a fault", isExecutorFault(cutOff));
