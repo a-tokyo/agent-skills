@@ -14,7 +14,7 @@ import unittest
 from test_metric_first import MetricFirstFixture
 from test_rescore import EVALUATE
 
-HIGH = {"verifier-a": (9, 9), "verifier-b": (9, 9), "devils-advocate": (9, 9)}
+HIGH = {"reviewer": (9, 9)}  # a metric-first build's panel is the one reviewer (panel.one_reviewer)
 
 
 class NextTest(MetricFirstFixture):
@@ -59,7 +59,7 @@ class NextTest(MetricFirstFixture):
         self.assertIn("--detach --wait --model '<model the skill targets>'", command)
         self.assertNotIn("--executor", command, "inside Claude Code a model-invoked skill runs plugin mode")
         self.assertNotIn("--runs", command, "never a 1-run smoke gate")
-        self.assertNotIn("--wait-timeout", command, "the default 270 s wait fits one 600000 ms shell call")
+        self.assertNotIn("--wait-timeout", command, "the default 570 s wait fits one 600000 ms shell call")
         self.assertIn("timeout 600000", out, "the shell call's timeout is stated with the command")
         self.assertIn("--executor <single-call|agentic>", self.next(CLAUDECODE=""), "manual mode names an executor")
 
@@ -87,14 +87,12 @@ class NextTest(MetricFirstFixture):
         lines = out.splitlines()
         self.assertTrue(lines[0].startswith("GATE VALID:"), out)
         self.assertIn("NEXT: 5.1 premortem to work/experiments/premortem.md, then 5.2 panel round 1", lines[1])
-        self.assertIn("--panel-receipt <role> <scores.json>", out)
+        self.assertIn("(one reviewer: lite or metric-first): dispatch ONE reviewer subagent", lines[1])
+        self.assertIn("--panel-receipt reviewer <scores.json>", out)
+        self.assertNotIn("verifier-a", out, "a metric-first build never dispatches the three members")
         (self.ws / "work" / "experiments" / "premortem.md").write_text("# Risks\n")
         self.assertNotIn("premortem", self.next())
-        self.assertEqual(self.submit("verifier-a", (9, 9)).returncode, 0)
-        out = self.next()
-        self.assertIn("NEXT: 5.2 panel round 1: still to score: verifier-b, devils-advocate", out)
-        for role in ("verifier-b", "devils-advocate"):
-            self.assertEqual(self.submit(role, (9, 9)).returncode, 0)
+        self.assertEqual(self.submit("reviewer", (9, 9)).returncode, 0)
         out = self.next()  # writes the consensus itself: no separate --consensus call
         self.assertTrue((self.ws / "work" / "experiments" / "panel" / "consensus.json").is_file())
         self.assertIn("NEXT: 5.4: write BENCHMARK.md at the build root with `Verdict: SHIP`", out)
@@ -170,6 +168,7 @@ class NextTest(MetricFirstFixture):
         self.assertTrue(out.startswith("NEXT: 4.6: case 'trigger-1': the skill did not fire"), out)
 
     def test_synthesis_is_the_next_action(self) -> None:
+        self.rubric("llm-judge")  # only the full llm-judge panel has a synthesis round
         self.evaluate()
         self.log(0.95)
         self.gate()

@@ -5,7 +5,7 @@ Inputs: `work/evaluation/data-split.yaml` and `output/<skill-name>/`.
 ## 5.0 Eval Gate
 
 Run the `gate.py --detach --wait` command `check_gate.py --next` prints, from the workspace root, as **one
-foreground shell call**: it starts the owned job `gate` and blocks up to 270 s (most gates end sooner). Claude
+foreground shell call**: it starts the owned job `gate` and blocks up to 570 s (most gates end sooner). Claude
 Code: give the Bash call `timeout: 600000` (the 120000 default cuts it off), never `run_in_background` or a smaller
 `--wait-timeout`; elsewhere keep `--wait-timeout` under the shell tool's limit.
 
@@ -22,8 +22,8 @@ python3 <skill-dir>/scripts/gate.py --detach --wait --model <model> [options]   
   passes `--backend manual`.
 - Every file under `work/evaluation/` (bar `baseline-cache/`) is a gate input: keep scratch and logs, a saved
   `check_gate.py` output included, under `work/experiments/`.
-- No `--runs 1` smoke gate first (r18: 17 extra gate runs); the load check catches a broken case file. A with-arm
-  score of 0 while `skill-fired` passes means the skill fired but could not act: check the tool grants and fixtures.
+- No `--runs 1` smoke gate first: the load check catches a broken case file. A with-arm score of 0 while
+  `skill-fired` passes means the skill fired but could not act: check the tool grants and fixtures.
 
 Read WITH, W/OUT and Δ per case from the artifact:
 - Δ <= 0 on a gold case is a **verified failure scenario** for the panel: the skill adds nothing there, or hurts; on

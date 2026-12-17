@@ -60,17 +60,6 @@
             ]
           },
           {
-            "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-            "hooks": [
-              {
-                "type": "command",
-                "command": "sh \"${CLAUDE_PLUGIN_ROOT}/skills/create-skill-autoresearch/hooks/freeze-guard\"",
-                "timeout": 10,
-                "onFailure": "continue"
-              }
-            ]
-          },
-          {
             "matcher": "Agent|Task",
             "hooks": [
               {
@@ -95,7 +84,7 @@
           }
         ]
       },
-      "version": "0.3.0",
+      "version": "0.3.1",
       "description": "Factory for building production-grade agent skills: interviews you for purpose and gold standards, researches the domain (gold standards win where docs disagree), drafts the skill with Anthropic's skill-creator, autonomously improves it against an LLM-as-judge (or real-world) metric, gates it with a with/without claude plugin eval, and verifies it with an independent multi-agent panel — delegating to tribunal when installed. Ships a same-model-uplift benchmark standard (scored by execution, honest negatives required) and a publish checklist, and stops the improvement loop on a plateau inside judge variance. Composes its companions instead of copying them (skill-creator, writing-for-agents, autoresearch, premortem, handoff), with a built-in fallback for standalone installs; the full batteries-included environment is the agent-skills-harness. Its hooks (kill, loop, subagent and finish guards) act only inside a factory build."
     },
     {
@@ -157,17 +146,6 @@
               {
                 "type": "command",
                 "command": "sh \"${CLAUDE_PLUGIN_ROOT}/skills/create-skill-autoresearch/hooks/read-guard\"",
-                "timeout": 10,
-                "onFailure": "continue"
-              }
-            ]
-          },
-          {
-            "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-            "hooks": [
-              {
-                "type": "command",
-                "command": "sh \"${CLAUDE_PLUGIN_ROOT}/skills/create-skill-autoresearch/hooks/freeze-guard\"",
                 "timeout": 10,
                 "onFailure": "continue"
               }

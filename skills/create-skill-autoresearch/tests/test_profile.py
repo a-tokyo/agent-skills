@@ -208,7 +208,7 @@ class LitePanelTest(TempWorkspace):
         out = self.review((9, 9))
         self.assertEqual(out.returncode, 1)
         self.assertIn("is not one of verifier-a, verifier-b, devils-advocate (this build's full profile panel; it is "
-                      "the lite profile's one-member panel)", out.stdout)
+                      "the one-reviewer panel of the lite profile or a metric-first build)", out.stdout)
 
     def test_no_synthesis_and_one_low_score_blocks(self) -> None:
         self.gate()

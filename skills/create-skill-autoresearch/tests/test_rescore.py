@@ -17,7 +17,7 @@ from pathlib import Path
 from helpers import SCRIPTS
 from test_metric_first import MetricFirstFixture
 
-HIGH = {"verifier-a": (9, 9), "verifier-b": (9, 9), "devils-advocate": (9, 9)}
+HIGH = {"reviewer": (9, 9)}  # a metric-first build's panel is the one reviewer
 # A metric that counts its runs: training 0.92 with a dimension, each held-out case 0.88; ./judge-down fails it.
 EVALUATE = """#!/bin/bash
 [ -f judge-down ] && { echo judge down >&2; exit 3; }
@@ -154,8 +154,8 @@ class RescoreTest(MetricFirstFixture):
     def test_a_veto_keeps_unshipped_without_a_score(self) -> None:
         self.gate()
         veto = {"kind": "safety", "evidence": '"name: demo"', "repro": "run it on input/gold-01.md: it deletes the workspace"}
-        consensus, rule, hint = self.panel(HIGH, **{"devils-advocate": {"veto": veto}})
-        self.assertIn("veto: devils-advocate", rule)
+        consensus, rule, hint = self.panel(HIGH, **{"reviewer": {"veto": veto}})
+        self.assertIn("veto: reviewer safety", rule)
         self.assertEqual(hint, self.command())
         self.assertTrue(self.finish("UNSHIPPED", consensus, rule)["finished"])
 

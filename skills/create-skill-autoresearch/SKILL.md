@@ -1,6 +1,6 @@
 ---
 name: create-skill-autoresearch
-version: 0.3.0
+version: 0.3.1
 license: MIT
 description: >-
   Factory skill that creates production-grade, benchmarked, autonomously improved,
@@ -48,12 +48,12 @@ Read [references/standalone-fallback.md](references/standalone-fallback.md) only
 Install skills with `npx skills add <source> --skill <name> -a <claude-code|cursor|codex|opencode>` (Windows: inside WSL).
 Read [references/hosts.md](references/hosts.md) only when the host is not Claude Code, its hooks need installing, or a panel role runs on another host's CLI.
 
-Hooks (`hooks/`) back these rules in a build (kill, loop, poll, freeze, subagent and finish guards); a denial names what to
+Hooks (`hooks/`) back these rules in a build (kill, loop, poll, subagent and finish guards); a denial names what to
 run instead.
 
 ## Subagents
 
-Only the Phase 2 researchers and the three 5.2 panel members run as subagents. Dispatch each in the **foreground**
+Only the Phase 2 researchers and the 5.2 panel members run as subagents. Dispatch each in the **foreground**
 and wait (Claude Code: `run_in_background: false`); for parallel roles, put several Agent calls in one message. A
 host without subagents runs each role as a fresh headless session, in turn.
 
@@ -109,8 +109,8 @@ and no gate is live (3.6 and 5.0 run even for `UNSHIPPED`).
 
 ### 5.2 Panel Evaluation
 
-`--next` validates the gate and names the panel round. Then spawn 3 verifier subagents **in parallel** (one
-message), one agent per role (lite: one `reviewer`, as `--next` prints). Each gets ONLY the skill's SKILL.md (a reference only when it asks for one by name),
+`--next` validates the gate and names the panel: one `reviewer` on a metric-first build or the lite profile, else
+3 verifier subagents **in parallel** (one message), one per role. Each gets ONLY the skill's SKILL.md (a reference only when it asks for one by name),
 the gold standards, the rubric and the premortem risks: never research notes, `autoresearch.jsonl` or builder context. The roles (`<role>`): Verifier-A, quality (`verifier-a`); Verifier-B, utility (`verifier-b`);
 Devil's Advocate, adversarial, always tries to smuggle an instruction in through content the skill fetches
 (`devils-advocate`). Each member's prompt gives its role, the input paths, the
@@ -132,8 +132,8 @@ rubric the criteria, and its orchestrator is never the agent that built the skil
 
 ### 5.3 Consensus Protocol
 
-`--next` (or `--consensus`) does the math from the three receipts and prints `PANEL CONSENSUS:` (record:
-`work/experiments/panel/consensus.json`). On `SYNTHESIS NEEDED on <dimensions>`, run one synthesis round: collect each member's rationale on those dimensions, strip the role labels, send them to every
+`--next` (or `--consensus`) does the math from the receipts (a lone reviewer's is final) and prints `PANEL CONSENSUS:`
+(record: `work/experiments/panel/consensus.json`). On `SYNTHESIS NEEDED on <dimensions>` (three members), run one round: collect each member's rationale on those dimensions, strip the role labels, send them to every
 member (with `references/panel/synthesis.md`), and each re-submits with `--synthesis`; re-run `--next`. Converged →
 average; 2-of-3 → majority (log the dissent in `craft-decisions.md`); **deadlock → escalate to user**, as does a
 Devil's Advocate `ESCALATE: <reason>`, never the average.
@@ -162,8 +162,8 @@ changing one) and `--finish` rejects a verdict above what it allows.
   `autoresearch.ideas.md`, the scores and rationales go in `craft-decisions.md`; return to Phase 4 and fold every
   finding into one experiment, then 5.0-5.1.
 
-**Fix cycle.** To fix a cited panel finding, or when `--next` offers it, open a fix cycle: read
-[references/fix-cycle.md](references/fix-cycle.md) only when you do.
+**Fix cycle.** When the consensus would end the build UNSHIPPED on cited findings, `--next` offers one: read
+[references/fix-cycle.md](references/fix-cycle.md) only when it does.
 
 **A terminal ITERATE is `UNSHIPPED`.** ITERATE or BLOCK with no Phase 4 budget left, after the 4.3 plateau rule, a
 veto, or a skill change at `max_panel_rounds` (3 panel path, 1 metric-first), with no fix cycle left, ends the

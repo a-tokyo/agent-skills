@@ -63,7 +63,7 @@ dimensions: JSON per dimension, each scored independently, verbatim evidence for
 family from the builder. With no LLM available, score deterministically and log a warning. Record it in
 `rubric.yaml`: `metric: answer-key` when the answer key alone yields `overall_score` (metric-first shipping, 5.4),
 `metric: llm-judge` when any judge score feeds it.
-A skeleton LLM-judge script, `judges.yaml` and `evaluate-checks.sh` are in evaluate-templates.md, read only when writing one; a worked judge call is `self-test/evaluation/evaluate.sh` in the agent-skills-harness.
+A skeleton LLM-judge script, `judges.yaml` and `evaluate-checks.sh` are in evaluate-templates.md, read only when writing one (`self-test/evaluation/evaluate.sh`).
 
 **Procedural or agentic skills** (drive a multi-step task on a real artifact, or bundle `scripts/`): one
 system-prompt call cannot score them; evaluate by **execution against a real artifact with an objective real-world
@@ -93,8 +93,8 @@ says why (a training score its held-out score does not back is the overfitting s
 --help` exits 0 and the skill is model-invoked. Otherwise (another host, or a user-invoked skill, which never fires
 through the Skill tool) skip it: `gate.py` picks the **manual protocol** for 5.0.
 
-Plugin path, also in headless and unattended runs: a wrapper plugin under `work/evaluation/plugin/`
-(`.claude-plugin/plugin.json` with `name`, `version`; `evals/`), so nothing eval-related ships; `gate.py` copies the
+Plugin path: a wrapper plugin under `work/evaluation/plugin/`
+(`.claude-plugin/plugin.json` with `name`, `version`; `evals/`); `gate.py` copies the
 skill to its `skills/<skill-name>/`. From there, scaffold each case with `claude plugin eval init --bare <case>`:
 - one case per **gate gold standard** (the test split with >= 10 gold standards, every gold standard with 3-9): the
   prompt as a user would phrase it, fixtures copied in by a `scaffold_script`, graders on decisive facts (`regex` on
@@ -102,12 +102,15 @@ skill to its `skills/<skill-name>/`. From there, scaffold each case with `claude
 - two or more **should-trigger** prompts graded only `tool_used` on `Skill` (an output grader makes a case gold);
 - one **should-not-trigger** near miss: `tool_used` on `Skill` with `min: 0`, `max: 0`, `arm: both`.
 
+`allowed_tools` lists each tool the skill uses; a prompt-only case (or `run-case.sh` prompt) ends "All the input is
+above; reply."
+
 ```bash
 # evals/holdout-03/: case.yaml, prompt.md, fixture.sh (chmod +x), fixtures/, graders/*.md (YAML frontmatter)
 # case.yaml: schema_version: "1.1", name: holdout-03, context: { scaffold_script: fixture.sh }
 # prompt.md: max_turns: 20, timeout_seconds: 400, allowed_tools: [Read, Glob, Grep, Bash, Write, Skill]; the task
 # graders/approval.md: type: regex, target: { source: file, path: po.json }, pattern: "\"approval\":\\s*\"director\""
-# graders/skill-fired.md: type: tool_used, tool: Skill (an indicator; approval.md keeps the case gold)
+# graders/skill-fired.md: type: tool_used, tool: Skill (indicator; approval.md keeps it gold)
 cp -R "$(dirname "$0")/fixtures/." .   # fixture.sh, run in the empty run workspace
 ```
 

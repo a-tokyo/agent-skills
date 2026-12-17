@@ -6,11 +6,11 @@ SKILL.md and the final receipts. The thresholds and max_panel_rounds live in ref
 the protocol in references/consensus-protocol.md; rubric.yaml's schema (read here by a small stdlib reader:
 target_score, plateau_window, max_iterations, metric, and dimensions with name, weight, scale) in
 references/rubric-templates.md.
-Under the lite profile (gate_common.profile) the panel is one `reviewer` (references/panel/reviewer.md) holding
-the Devil's Advocate's escalation, with no synthesis round; its receipt alone is the consensus. The full profile
-accepts only the three roles, the lite one only the reviewer.
+Under the lite profile (gate_common.profile) or on a metric-first build (`metric: answer-key`) the panel is one
+`reviewer` (references/panel/reviewer.md) holding the Devil's Advocate's escalation, with no synthesis round; its
+receipt alone is the consensus (one_reviewer). Only a full-profile llm-judge build takes the three roles.
 A receipt keeps the member's cited failure scenarios (`evidence` and `repro`) as `findings`, which a fix cycle may fix
-on either path (scripts/fix_cycle.py); once one opened, no panel receipt is accepted.
+(scripts/fix_cycle.py); once one opened, no panel receipt is accepted.
 With `metric: answer-key` the panel is a review: its consensus allows UNSHIPPED only on a veto (a hard defect a
 receipt cites), and check_gate.py decides the rest from the gate and the Phase 4 metric (verdict-rules.json
 metric_first).
@@ -35,7 +35,7 @@ ROUNDS_DIR = PANEL_DIR / "rounds"
 RULES_PATH = Path(__file__).resolve().parent.parent / "references" / "verdict-rules.json"
 DA = "devils-advocate"
 ROLES = ("verifier-a", "verifier-b", DA)
-REVIEWER = "reviewer"  # the lite profile's one-member panel: quality, utility and adversary in one role
+REVIEWER = "reviewer"  # the one-member panel (lite or metric-first): quality, utility and adversary in one role
 LITE_ROLES = (REVIEWER,)
 ALL_ROLES = ROLES + LITE_ROLES
 RANK = {"UNSHIPPED": 0, "SHIP WITH CAVEATS": 1, "SHIP": 2}
@@ -147,14 +147,20 @@ def lite(workspace: Path) -> bool:
     return profile(workspace) == "lite"
 
 
+def one_reviewer(workspace: Path) -> bool:
+    """The one-member panel: the lite profile, or a metric-first build, where the answer key decides shipping and
+    the panel is a review whose only power is a cited veto."""
+    return lite(workspace) or checkable(workspace)
+
+
 def roles(workspace: Path) -> tuple[str, ...]:
-    """The panel's roles for this build: the reviewer alone under the lite profile, else the three members."""
-    return LITE_ROLES if lite(workspace) else ROLES
+    """The panel's roles for this build: the reviewer alone (one_reviewer), else the three members."""
+    return LITE_ROLES if one_reviewer(workspace) else ROLES
 
 
 def adversary(workspace: Path) -> str:
     """The role that holds the Devil's Advocate's escalation."""
-    return REVIEWER if lite(workspace) else DA
+    return REVIEWER if one_reviewer(workspace) else DA
 
 
 def max_rounds(workspace: Path) -> int:
@@ -277,12 +283,14 @@ def write_receipt(workspace: Path, role: str, source: Path, skill: str, skill_sh
     """Validate a verifier's scoring JSON against the rubric and write its role receipt."""
     allowed = roles(workspace)
     if role not in allowed:
-        other = ("; it is the lite profile's one-member panel" if role in LITE_ROLES else
-                 "; it is a member of the full profile's panel" if role in ROLES else "")
-        raise GateError(f"role {role!r} is not one of {', '.join(allowed)} (this build's {profile(workspace)} "
-                        f"profile panel{other})")
-    if synthesis and lite(workspace):
-        raise GateError("the lite profile's panel has no synthesis round: the reviewer's first receipt is final")
+        other = ("; it is the one-reviewer panel of the lite profile or a metric-first build" if role in LITE_ROLES
+                 else "; it is a member of the full profile's llm-judge panel" if role in ROLES else "")
+        kind = "lite profile" if lite(workspace) else "metric-first" if checkable(workspace) else \
+            f"{profile(workspace)} profile"
+        raise GateError(f"role {role!r} is not one of {', '.join(allowed)} (this build's {kind} panel{other})")
+    if synthesis and one_reviewer(workspace):
+        raise GateError("a one-reviewer panel (lite profile or metric-first) has no synthesis round: the reviewer's "
+                        "first receipt is final")
     import fix_cycle  # noqa: PLC0415  (fix_cycle imports this module)
     if fix_cycle.cycles(workspace):
         raise GateError("a fix cycle ran after the panel, and a fix cycle never re-runs it: the cycle's roles re-check "
@@ -365,10 +373,6 @@ def check_round(workspace: Path, skill_sha: str) -> int:
     if archive and archive[-1].get("skill_sha256") == skill_sha:
         return len(archive)  # the last round's own skill: no new round starts
     n = len(archive) + 1
-    begun = [sha for sha, _ in started(workspace)]
-    if begun and begun[-1] == skill_sha and n <= max_rounds(workspace) and \
-            all(r.get("skill_sha256") != skill_sha for r in archive):
-        return n  # the round its receipts started, whose consensus is not written yet (the skill may have moved on)
     last = exhausted(workspace)
     if n > (cap := max_rounds(workspace)) or last is not None:
         line = (last or archive[-1]).get("line")
@@ -465,7 +469,7 @@ def compute(workspace: Path, skill: str, skill_sha: str) -> Consensus:
     if missing := [role for role in members if role not in first]:
         raise GateError(f"no current role receipt from {', '.join(missing)} for this skill and rubric: each "
                         "verifier runs `check_gate.py --panel-receipt <role> <scores.json>` after scoring (5.2)")
-    disputed, final = ([] if lite(workspace) else disputes(first, rubric)), first
+    disputed, final = ([] if one_reviewer(workspace) else disputes(first, rubric)), first
     if disputed:
         final = current_receipts(workspace, skill_sha, rubric.sha256, synthesis=True)
         if waiting := [role for role in members if role not in final]:
@@ -525,8 +529,7 @@ def write_consensus(workspace: Path, skill: str, skill_sha: str) -> Consensus:
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
-    if skill_sha256(workspace, skill) == skill_sha:  # the round's own skill (not one changed since its receipts)
-        shutil.copyfile(workspace / "output" / skill / "SKILL.md", folder / "SKILL.md")
+    shutil.copyfile(workspace / "output" / skill / "SKILL.md", folder / "SKILL.md")
     for role, receipt in current_receipts(workspace, skill_sha, rubric_sha, synthesis=bool(result.disputed)).items():
         write_json(folder / f"{role}.json", receipt)
     write_json(folder / "round.json", {

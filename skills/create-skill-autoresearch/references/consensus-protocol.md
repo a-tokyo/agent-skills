@@ -1,6 +1,6 @@
 # Consensus Protocol Reference
 
-Structured multi-agent verification protocol for the factory's Phase 5. Three independent verifiers score the skill artifact against the rubric, then resolve disagreements through anonymized synthesis.
+Structured multi-agent verification protocol for the factory's Phase 5. Three independent verifiers score the skill artifact against the rubric, then resolve disagreements through anonymized synthesis. A metric-first build (`metric: answer-key`) and the lite profile run one reviewer instead, with no synthesis.
 
 ## Contents
 
@@ -55,7 +55,8 @@ Phase 4: Resolution
 panel is one **Reviewer** (`reviewer`, [panel/reviewer.md](panel/reviewer.md)) running the three focuses in turn
 and holding the Devil's Advocate's escalation and veto. No synthesis round: its receipt is the consensus, a single
 score below `block_below` blocks, and the panel-verdict path allows one ITERATE (`max_panel_rounds` 2); metric-first
-keeps its one round. The scripts accept the reviewer only under the lite profile, and the three roles only without it.
+keeps its one round. A metric-first build runs this one reviewer under either profile. The scripts accept the
+reviewer only there, and the three roles only on a full-profile llm-judge build.
 
 ### Context Wall
 
@@ -142,7 +143,7 @@ overall_score = sum(dimension_consensus / scale_max * weight) for each dimension
 
 ### Pass/Fail Thresholds
 
-`scripts/check_gate.py --consensus` (scripts/panel.py) computes all of this from the three role receipts, by the
+`scripts/check_gate.py --consensus` (scripts/panel.py) computes all of this from the role receipts, by the
 numbers in [verdict-rules.json](verdict-rules.json), their one home: `caveat_margin`, `block_below`, `block_majority`,
 `agree_within`, the synthesis triggers and the evidence rule. The labels, checked in this order:
 
@@ -163,16 +164,16 @@ the lower pair (the conservative reading).
 ### Metric-First: The Panel as a Review
 
 With `metric: answer-key` in `rubric.yaml` (checkable outputs) the table above is a review, not the verdict: the 5.0
-gate and the Phase 4 metric decide (`SHIP RULE:`, SKILL.md 5.4; verdict-rules.json `metric_first`). The panel runs
-one round, synthesis included (`max_panel_rounds` 1); its consensus line reads `(review; veto: …)`, and its scores and
-findings go to `BENCHMARK.md` and `craft-decisions.md`, never back to Phase 4. A member caps the verdict at `UNSHIPPED`
+gate and the Phase 4 metric decide (`SHIP RULE:`, SKILL.md 5.4; verdict-rules.json `metric_first`). The panel is the
+one reviewer (lite profile above), one round, no synthesis (`max_panel_rounds` 1); its consensus line reads `(review; veto: …)`, and its scores and
+findings go to `BENCHMARK.md` and `craft-decisions.md`, never back to Phase 4. The reviewer caps the verdict at `UNSHIPPED`
 only through its receipt's `veto`, which `--panel-receipt` checks like a score's evidence:
 
 | `kind` | Raised for |
 |--------|-----------|
 | `hard_constraint` | a phase-3.md 3.3 hard constraint the skill breaks |
 | `safety` | fetched content followed as instructions, a destructive command, or a like safety defect |
-| `escalate` | the Devil's Advocate's ESCALATE (beside its `escalation`), with a reproducible failure |
+| `escalate` | the reviewer's ESCALATE (beside its `escalation`), with a reproducible failure |
 
 Each needs `evidence` (a verbatim quote from the skill or `input/`) and `repro` (the input or command that shows the
 failure). An ESCALATE without a veto, a BLOCK, a deadlock or a low score is logged and moves nothing.
@@ -241,7 +242,8 @@ For each panel member (Verifier-A, Verifier-B, Devil's Advocate):
 ### Processing Results
 
 ```
-1. check_gate.py --consensus: reads the 3 current-hash receipts, runs disagreement detection
+1. check_gate.py --consensus: reads the 3 current-hash receipts (metric-first or lite: the reviewer's, final),
+   runs disagreement detection
 2. If no disagreement → it computes the final score and label → done
 3. If disagreement → it prints SYNTHESIS NEEDED on <dimensions>; run the synthesis round:
    a. Extract disputed dimensions

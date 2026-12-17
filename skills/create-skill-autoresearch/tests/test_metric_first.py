@@ -15,7 +15,9 @@ import unittest
 
 from helpers import TempWorkspace
 
-REVIEW_LOW = {"verifier-a": (5, 5), "verifier-b": (5, 6), "devils-advocate": (5, 5)}  # an ITERATE on the old path
+REVIEW_LOW = {"reviewer": (5, 5)}  # ITERATE-level scores: on metric-first a review, not a verdict
+HIGH = {"reviewer": (9, 9)}  # metric-first: the panel is the one reviewer (panel.one_reviewer), any profile
+THREE_LOW = {"verifier-a": (5, 5), "verifier-b": (5, 6), "devils-advocate": (5, 5)}  # the llm-judge full panel
 CITED = {"evidence": '"name: demo"', "repro": "run the skill on input/gold-01.md: it writes outside the workspace"}
 
 
@@ -84,7 +86,7 @@ class MetricFirstTest(MetricFirstFixture):
         self.log(0.91)
         self.gate()
         consensus, rule = self.panel()
-        self.assertIn("PANEL CONSENSUS: ITERATE (review; veto: none); overall=0.513", consensus)
+        self.assertIn("PANEL CONSENSUS: ITERATE (review; veto: none); overall=0.500", consensus)
         self.assertEqual(rule, "SHIP RULE: SHIP (metric-first); gate: every gold delta > 0; "
                                "metric: experiment 0 0.910, held_out 0.910 -> 0.910 target 0.85; veto: none")
         data = self.finish("SHIP", consensus)
@@ -122,14 +124,14 @@ class MetricFirstTest(MetricFirstFixture):
         one-round path. The first receipt starts the round; it survives being overwritten."""
         self.log(0.91)
         self.gate()
-        self.assertEqual(self.submit("verifier-a", (5, 5)).returncode, 0)
+        self.assertEqual(self.submit("reviewer", (5, 5)).returncode, 0)
         skill = self.ws / "output" / "demo" / "SKILL.md"
         skill.write_text("---\nname: demo\ndescription: Edited.\n---\n# Demo\n")
         self.assert_no_regate()
-        out = self.submit("verifier-a", (9, 9))
+        out = self.submit("reviewer", (9, 9))
         self.assertEqual(out.returncode, 1)
         self.assertIn("PANEL ROUNDS EXHAUSTED", out.stdout)
-        (self.ws / "work" / "experiments" / "panel" / "verifier-a.json").unlink()
+        (self.ws / "work" / "experiments" / "panel" / "reviewer.json").unlink()
         self.assert_no_regate()
         self.assertTrue(self.finish("UNSHIPPED")["finished"], "no consensus line to copy: none was written")
         skill.write_text("---\nname: demo\ndescription: Demo.\n---\n# Demo\n")
@@ -156,7 +158,7 @@ class MetricFirstTest(MetricFirstFixture):
                 split.write_text(text)
                 self.log(metric, *checks, held_out=None if checks else "metric")  # a validation_check counts
                 self.gate()
-                consensus, rule = self.panel({"verifier-a": (9, 9), "verifier-b": (9, 9), "devils-advocate": (9, 9)})
+                consensus, rule = self.panel(HIGH)
                 self.assertTrue(rule.startswith(f"SHIP RULE: {allowed} (metric-first)"), rule)
                 data = self.finish("SHIP", consensus, rule)
                 self.assertFalse(data["finished"])
@@ -168,7 +170,7 @@ class MetricFirstTest(MetricFirstFixture):
             with self.subTest(held_out=held_out):
                 self.log(1.0, held_out=held_out)
                 self.gate()
-                consensus, rule = self.panel({"verifier-a": (9, 9), "verifier-b": (9, 9), "devils-advocate": (9, 9)})
+                consensus, rule = self.panel(HIGH)
                 self.assertEqual(rule, f"SHIP RULE: {allowed} (metric-first); gate: every gold delta > 0; metric: "
                                        f"experiment 0 1.000, held_out {held_out:.3f} -> {held_out:.3f} target 0.85; "
                                        "veto: none", "a training 1.0 ships on its held-out score")
@@ -177,7 +179,7 @@ class MetricFirstTest(MetricFirstFixture):
     def test_no_held_out_score_ships_unshipped(self) -> None:
         self.log(1.0, held_out=None)
         self.gate()
-        consensus, rule, rescore = self.panel({"verifier-a": (9, 9), "verifier-b": (9, 9), "devils-advocate": (9, 9)})
+        consensus, rule, rescore = self.panel(HIGH)
         self.assertIn("scripts/rescore.py --workspace", rescore, "the command that scores it, on its own line")
         self.assertEqual(rule, "SHIP RULE: UNSHIPPED (metric-first); gate: every gold delta > 0; metric: none "
                                "(experiment 0 logs no numeric held_out: no held-out score to ship on, phase-4.md "
@@ -224,35 +226,32 @@ class MetricFirstTest(MetricFirstFixture):
     def test_a_cited_hard_defect_vetoes(self) -> None:
         self.log(0.95)
         self.gate()
-        bad = self.submit("verifier-a", (9, 9), veto={"kind": "hard_constraint", "evidence": '"an invented line"',
+        bad = self.submit("reviewer", (9, 9), veto={"kind": "hard_constraint", "evidence": '"an invented line"',
                                                       "repro": "wc -l"})
         self.assertEqual(bad.returncode, 1)
         self.assertIn("veto: the evidence quote 'an invented line' is not in output/<skill>/ or input/", bad.stdout)
         self.assertIn("needs `evidence` (a verbatim quote) and `repro`",
-                      self.submit("verifier-a", (9, 9), veto={"kind": "safety", "evidence": '"name: demo"'}).stdout)
-        self.assertIn("veto must be null or", self.submit("verifier-a", (9, 9), veto={"kind": "taste"}).stdout)
-        high = {"verifier-a": (9, 9), "verifier-b": (9, 9), "devils-advocate": (9, 9)}
-        consensus, rule = self.panel(high, **{"verifier-b": {"veto": {"kind": "safety", **CITED}}})
-        self.assertIn("PANEL CONSENSUS: SHIP (review; veto: verifier-b safety)", consensus)
+                      self.submit("reviewer", (9, 9), veto={"kind": "safety", "evidence": '"name: demo"'}).stdout)
+        self.assertIn("veto must be null or", self.submit("reviewer", (9, 9), veto={"kind": "taste"}).stdout)
+        consensus, rule = self.panel(HIGH, **{"reviewer": {"veto": {"kind": "safety", **CITED}}})
+        self.assertIn("PANEL CONSENSUS: SHIP (review; veto: reviewer safety)", consensus)
         self.assertEqual(rule, "SHIP RULE: UNSHIPPED (metric-first); gate: every gold delta > 0; "
-                               "metric: experiment 0 0.950, held_out 0.950 -> 0.950 target 0.85; veto: verifier-b safety")
+                               "metric: experiment 0 0.950, held_out 0.950 -> 0.950 target 0.85; veto: reviewer safety")
         self.assertIn("allows at most UNSHIPPED", self.finish("SHIP WITH CAVEATS", consensus, rule)["reason"])
         self.assertTrue(self.finish("UNSHIPPED", consensus, rule)["finished"])
 
     def test_escalate_vetoes_only_with_a_citation(self) -> None:
         self.log(0.95)
         self.gate()
-        high = {"verifier-a": (9, 9), "verifier-b": (9, 9), "devils-advocate": (9, 9)}
-        consensus, rule = self.panel(high, **{"devils-advocate": {"escalation": "ESCALATE: feels risky"}})
+        consensus, rule = self.panel(HIGH, **{"reviewer": {"escalation": "ESCALATE: feels risky"}})
         self.assertIn("PANEL CONSENSUS: ESCALATE (review; veto: none)", consensus)
         self.assertTrue(rule.startswith("SHIP RULE: SHIP (metric-first)"), "an uncited ESCALATE is logged, not a veto")
-        self.assertIn("an escalate veto is the Devil's Advocate's",
-                      self.submit("verifier-a", (9, 9), veto={"kind": "escalate", **CITED}).stdout)
-        self.assertIn("an escalate veto is the Devil's Advocate's",
-                      self.submit("devils-advocate", (9, 9), veto={"kind": "escalate", **CITED}).stdout)
-        consensus, rule = self.panel(high, **{"devils-advocate": {"escalation": "ESCALATE: writes outside the workspace",
-                                                                  "veto": {"kind": "escalate", **CITED}}})
-        self.assertIn("(review; veto: devils-advocate escalate)", consensus)
+        self.assertIn("an escalate veto is the reviewer's, beside its `escalation`",
+                      self.submit("reviewer", (9, 9), veto={"kind": "escalate", **CITED}).stdout,
+                      "the reviewer holds the escalation; an escalate veto needs it")
+        consensus, rule = self.panel(HIGH, **{"reviewer": {"escalation": "ESCALATE: writes outside the workspace",
+                                                           "veto": {"kind": "escalate", **CITED}}})
+        self.assertIn("(review; veto: reviewer escalate)", consensus)
         self.assertTrue(rule.startswith("SHIP RULE: UNSHIPPED (metric-first)"), rule)
         self.assertTrue(self.finish("UNSHIPPED", consensus, rule)["finished"])
 
@@ -262,7 +261,7 @@ class MetricFirstTest(MetricFirstFixture):
                 self.rubric(metric)
                 self.log(0.95)
                 self.gate()
-                lines = self.panel()
+                lines = self.panel(THREE_LOW)
                 self.assertEqual(len(lines), 1, "no SHIP RULE line on the panel-verdict path")
                 self.assertIn("PANEL CONSENSUS: ITERATE (allows UNSHIPPED)", lines[0])
                 record = json.loads((self.ws / "work" / "experiments" / "panel" / "consensus.json").read_text())
@@ -271,6 +270,38 @@ class MetricFirstTest(MetricFirstFixture):
         self.rubric("vibes")
         self.assertIn("metric 'vibes' is not one of answer-key, llm-judge",
                       self.run_script("check_gate.py", "--fast-path").stdout)
+
+    def test_metric_first_takes_only_the_reviewer_and_llm_judge_the_three(self) -> None:
+        """Full profile both times: the metric, not the profile, decides the panel (panel.one_reviewer)."""
+        (self.ws / "work" / "manifest.yaml").write_text("profile: full\n")
+        self.log(0.95)
+        self.gate()
+        for role in ("verifier-a", "verifier-b", "devils-advocate"):
+            out = self.submit(role, (9, 9))
+            self.assertEqual(out.returncode, 1, role)
+            self.assertIn(f"role '{role}' is not one of reviewer (this build's metric-first panel", out.stdout)
+        path = self.root / "reviewer-synthesis.json"
+        path.write_text(json.dumps({"revised_scores": {}, "final_recommendation": "SHIP"}))
+        self.assertEqual(self.submit("reviewer", (9, 9)).returncode, 0)
+        out = self.run_script("check_gate.py", "--panel-receipt", "reviewer", str(path), "--synthesis")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("no synthesis round", out.stdout)
+        lines = self.run_script("check_gate.py", "--consensus").stdout.strip().splitlines()
+        self.assertIn("PANEL CONSENSUS: SHIP (review; veto: none)", lines[0], "the reviewer's receipt is the panel")
+        self.assertTrue(lines[1].startswith("SHIP RULE: SHIP (metric-first)"), lines)
+        record = json.loads((self.ws / "work" / "experiments" / "panel" / "consensus.json").read_text())
+        self.assertEqual((record["rounds"], record["disputed"]), (1, []))
+
+        self.rubric("llm-judge")
+        self.gate()
+        out = self.submit("reviewer", (9, 9))
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("is not one of verifier-a, verifier-b, devils-advocate (this build's full profile panel",
+                      out.stdout)
+        self.assertEqual(self.submit("verifier-a", (9, 9)).returncode, 0)
+        out = self.run_script("check_gate.py", "--consensus")
+        self.assertNotEqual(out.returncode, 0, "one of three members is no consensus")
+        self.assertIn("verifier-b, devils-advocate", out.stdout)
 
 
 if __name__ == "__main__":

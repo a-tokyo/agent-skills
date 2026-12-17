@@ -48,7 +48,7 @@ class GatePluginTest(TempWorkspace):
     def test_wait_defaults_fit_one_claude_code_shell_call(self) -> None:
         import gate  # noqa: E402  (on sys.path through helpers)
 
-        self.assertEqual((gate.WAIT_SECONDS, gate.DEFAULT_JOBS), (270, 8))
+        self.assertEqual((gate.WAIT_SECONDS, gate.DEFAULT_JOBS), (570, 8))
         self.assertLess(gate.WAIT_SECONDS + 15, 600, "returns inside the 600 s a Claude Code Bash call may wait")
 
     def test_summary_separates_gold_cases_from_indicators(self) -> None:
