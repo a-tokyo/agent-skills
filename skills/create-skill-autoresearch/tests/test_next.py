@@ -9,6 +9,7 @@ only precede UNSHIPPED.
 from __future__ import annotations
 
 import json
+import os
 import unittest
 
 from test_metric_first import MetricFirstFixture
@@ -193,7 +194,10 @@ class NextTest(MetricFirstFixture):
         lines = log.read_text()
         self.log(0.95, {"experiment": 1, "commit": self.commit, "metric": 0.9, "held_out": 0.9, "status": "discard"})
         consensus = self.ws / "work" / "experiments" / "panel" / "consensus.json"
-        consensus.touch()  # newer than the log again: a second ITERATE with the budget spent
+        # Newer than the log again: a second ITERATE with the budget spent. Set explicitly: a touch right after the
+        # log write can land on the same mtime tick (the Linux runner did), so the consensus would not be newer.
+        later = log.stat().st_mtime + 5
+        os.utime(consensus, (later, later))
         out = self.next()
         self.assertIn("`Verdict: UNSHIPPED` (a terminal ITERATE: no Phase 4 budget left)", out)
         self.assert_no_gate(out)
