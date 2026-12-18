@@ -33,6 +33,16 @@ class PanelTest(TempWorkspace):
         self.assertIn("GATE INVALID", out.stdout)
         self.assertFalse((self.ws / "work" / "experiments" / "panel").exists())
 
+    def test_a_flow_mapping_rubric_reads_like_the_block_form(self) -> None:
+        """ar08: every Haiku build wrote `- { name: ..., weight: ... }` dimensions and lost turns to 'dimension None'."""
+        import panel  # noqa: PLC0415  (on sys.path through helpers)
+        rubric = self.ws / "work" / "evaluation" / "rubric.yaml"
+        rubric.write_text('name: demo-rubric\nmetric: answer-key\ndimensions:\n'
+                          '  - { name: correctness, weight: 0.6, scale: "1-10", criteria: "exact SKUs, ids, totals" }\n'
+                          "  - {name: clarity, weight: 0.4, scale: '1-5'}\n")
+        dims = {d.name: (d.weight, d.low, d.high) for d in panel.read_rubric(self.ws).dimensions}
+        self.assertEqual(dims, {"correctness": (0.6, 1.0, 10.0), "clarity": (0.4, 1.0, 5.0)})
+
     def test_receipts_are_checked_against_the_rubric(self) -> None:
         self.gate()
         self.assertIn("is not one of verifier-a", self.receipt("verifier-c", 9, 9).stdout)

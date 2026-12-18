@@ -73,6 +73,25 @@ class Rubric:
     max_iterations: int = 20  # the Phase 4 budget: experiments after experiment 0
 
 
+def _flow_mapping(body: str) -> dict:
+    """The pairs of a one-line YAML flow mapping (`name: clarity, weight: 0.2, criteria: "a, b"`), split on commas
+    outside quotes; builders often write rubric dimensions as `- { name: ..., weight: ... }`."""
+    pairs, part, quote = {}, "", None
+    for ch in body + ",":
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch == ",":
+            key, sep, value = part.partition(":")
+            if sep:
+                pairs[key.strip()] = _unquote(value)
+            part = ""
+            continue
+        part += ch
+    return pairs
+
+
 def read_rubric(workspace: Path) -> Rubric:
     path = workspace / RUBRIC
     if not path.is_file():
@@ -110,7 +129,10 @@ def read_rubric(workspace: Path) -> Rubric:
             item = line.strip()
             if item.startswith("- "):
                 items.append({})
-                item = item[2:]
+                item = item[2:].strip()
+            if item.startswith("{") and item.endswith("}") and items:
+                items[-1].update(_flow_mapping(item[1:-1]))
+                continue
             key, sep, value = item.partition(":")
             if sep and items:
                 items[-1][key.strip()] = _unquote(value)

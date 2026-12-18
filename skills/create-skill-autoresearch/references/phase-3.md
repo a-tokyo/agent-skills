@@ -77,9 +77,9 @@ case's fixtures, never the build root, as `CSA_EXECUTOR=1 claude -p --plugin-dir
 
 Run `evaluate.sh` on the draft and commit it (`git add output/<skill-name> && git commit -m "baseline"`: the loop's
 revert needs that parent). Score its held-out case(s) (4.2: `evaluate.sh <case>` per case), log experiment 0 in `autoresearch.jsonl` (4.1) with that commit's hash (`git rev-parse HEAD`) and `held_out`, and report
-both. Re-run `evaluate.sh` twice more on that commit and append `{"type": "noise_estimate", "noise_threshold": <max -
-min of the three overall_score values>}`: the noise threshold for the fast path, the loop and its guard (0.01 when
-smaller or not logged). A failing metric command here is the 4.1 baseline failure: fix `evaluate.sh` first.
+both. Re-run `evaluate.sh` twice more (lite: once) on that commit and append `{"type": "noise_estimate", "noise_threshold":
+<max - min of those overall_score values>}`: the noise threshold for the fast path, the loop and its guard (0.01 when
+smaller or not logged). A failing metric command here: fix `evaluate.sh` first (4.1).
 
 **Fast path, decided now.** Run `python3 <skill-dir>/scripts/check_gate.py --next`. The fast path (the baseline's
 `metric` and `held_out` at `target_score`, no overfitting gap, the skill unchanged since) skips the Phase 4 loop and
