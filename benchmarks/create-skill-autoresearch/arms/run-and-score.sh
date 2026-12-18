@@ -4,12 +4,28 @@
 # One build (run-arm.sh) followed by its deterministic score; appends one row to results/scores.csv.
 # executor-runs applies to task-2 and task-3 only and defaults to 2 per holdout, the published method.
 # env_failure runs (exit 75) are retried once under a "-retry" run-id and never scored.
-# SCORE_ONLY=1 skips the build and scores an existing run dir (e.g. one whose scoring step failed).
+# SCORE_ONLY=1 skips the build and scores an existing run dir (e.g. one whose scoring step failed); it is the only
+# way to reuse a run ID. An executor credential is required up front. Offline check: arms/selftest-run-and-score.sh.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BENCH="$(cd "$HERE/.." && pwd)"
 ARM="$1"; MODEL="$2"; RUN_ID="$3"; TASK_NAME="${4:-task}"; EXEC_RUNS="${5:-2}"
 RUNS_ROOT="${BENCH_RUNS_ROOT:-${TMPDIR:-/tmp}/create-skill-autoresearch-bench}"
+
+# The scorer's execution dimension needs an executor credential; without one it scores execution 0, which is no
+# result. Checked before any build so a row never records that.
+if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ ! -s "$BENCH/.auth-token" ]; then
+  echo "# $RUN_ID: no executor credential (ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN or .auth-token); not scored" >&2
+  exit 2
+fi
+# Run IDs are one-shot: an existing run dir is only ever re-scored (SCORE_ONLY=1), never built over or scored
+# under a newly requested arm/model.
+if [ "${SCORE_ONLY:-0}" = "1" ]; then
+  [ -f "$RUNS_ROOT/$RUN_ID/meta.json" ] || { echo "# $RUN_ID: SCORE_ONLY=1 but no $RUNS_ROOT/$RUN_ID/meta.json" >&2; exit 2; }
+elif [ -e "$RUNS_ROOT/$RUN_ID" ]; then
+  echo "# $RUN_ID: run dir already exists ($RUNS_ROOT/$RUN_ID); pick a new run ID or re-score it with SCORE_ONLY=1" >&2
+  exit 2
+fi
 
 if [ "${SCORE_ONLY:-0}" = "1" ]; then
   code="$(sed -n 's/.*"exit_code": \([0-9]*\).*/\1/p' "$RUNS_ROOT/$RUN_ID/meta.json")"
@@ -25,6 +41,7 @@ else
 fi
 if [ "$code" = "75" ]; then
   RUN_ID="$RUN_ID-retry"
+  [ -e "$RUNS_ROOT/$RUN_ID" ] && { echo "# $RUN_ID: retry run dir already exists; not built or scored" >&2; exit 2; }
   "$HERE/run-arm.sh" "$ARM" "$MODEL" "$RUN_ID" "$TASK_NAME"; code=$?
   [ "$code" = "75" ] && { echo "# $RUN_ID: env_failure twice, not scored" >&2; exit 75; }
 fi
@@ -42,9 +59,16 @@ if [ -z "$(metric overall_score)" ]; then
   echo "# $RUN_ID: scoring failed, no row written — see $RUN/score.txt" >&2
   exit 1
 fi
+# The executor the scorer actually used (score.mjs: api | claude-cli; task-2/3: claude-cli+api-key | +oauth).
+executor="$(node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+process.stdout.write(String((r.execution && r.execution.executor) || ""))' "$RUN/score-report.json" 2>/dev/null)"
+if [ -z "$executor" ]; then
+  echo "# $RUN_ID: no execution.executor in $RUN/score-report.json, no row written — see $RUN/score.txt" >&2
+  exit 1
+fi
 wall="$(sed -n 's/.*"wall_seconds": \([0-9]*\).*/\1/p' "$RUN/meta.json")"
 note="exit=$code"; [ "${HOST:-claude}" = "claude" ] || note="$note host=$HOST"
-echo "$RUN_ID,$ARM,$MODEL,$(metric compliance),$(metric craft),$(metric execution),$(metric overall_score),$wall,claude-cli,$note,$TASK_NAME" \
+echo "$RUN_ID,$ARM,$MODEL,$(metric compliance),$(metric craft),$(metric execution),$(metric overall_score),$wall,$executor,$note,$TASK_NAME" \
   >> "$BENCH/results/scores.csv"
 echo "# $RUN_ID: overall=$(metric overall_score) execution=$(metric execution)" >&2
 # The run dir is scratch; its cost and fidelity evidence goes into results/ (tracked) as soon as it exists.

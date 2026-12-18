@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -981,6 +982,11 @@ class GateJobTest(TempWorkspace):
             self.assertTrue(gate._inside_gate_job(self.ws))
         with mock.patch.dict(os.environ, {"RUN_OWNED_JOB": "gate", "RUN_OWNED_TOKEN": "inherited"}):
             self.assertFalse(gate._inside_gate_job(self.ws))
+
+    def test_a_child_that_exits_124_is_its_exit_code_not_a_timeout(self) -> None:
+        sdir = gate.run_owned.state_dir(self.ws)
+        rc, _ = gate.run_owned_job(sdir, "own-124", [sys.executable, "-c", "raise SystemExit(124)"], self.ws, 30)
+        self.assertEqual(rc, 124, "None would mean the timeout stopped it")
 
 
 if __name__ == "__main__":

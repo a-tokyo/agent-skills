@@ -44,7 +44,8 @@ if os.name == "nt":
 import fcntl  # noqa: E402
 
 EXIT_STATE = 3
-EXIT_TIMEOUT = 124
+EXIT_TIMEOUT = 124  # the CLI's "still running" code; only the command boundary returns it
+WAIT_TIMEOUT = 256  # wait()'s internal "still running": no exit status (0-255, or -signal) can equal it
 EXIT_NO_STATUS = 125
 POLL_SECONDS = 0.2  # how often wait/stop re-read the exit status, lock and stop file
 LOCK_RETRY_SECONDS = 1.0  # a live supervisor holds its lock for good; a second tells it from one exiting
@@ -333,20 +334,21 @@ def _terminate(pid: int, grace: float) -> str:
 # --- wait, stop, status ------------------------------------------------------------------------------
 
 def wait(sdir: Path, name: str, timeout: float | None = None, proc: subprocess.Popen | None = None) -> int:
-    """Wait for the job; return its exit code, EXIT_TIMEOUT, or EXIT_NO_STATUS."""
+    """Wait for the job; return its exit code, WAIT_TIMEOUT (still running; never a job's own 124), or
+    EXIT_NO_STATUS."""
     rec = load(sdir, name)
     if proc is not None:
         try:
             proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            return EXIT_TIMEOUT
+            return WAIT_TIMEOUT
     deadline = None if timeout is None else time.monotonic() + timeout
     while exit_status(rec) is None and proc is None:
         # Without a supervisor, only a leader whose start time matches keeps the wait going.
         if not supervised(sdir, name) and _leader_is_ours(rec) is not True:
             break
         if deadline is not None and time.monotonic() >= deadline:
-            return EXIT_TIMEOUT
+            return WAIT_TIMEOUT
         time.sleep(POLL_SECONDS)
     rc = exit_status(rec)
     return EXIT_NO_STATUS if rc is None else rc
@@ -477,10 +479,10 @@ def run_attached(sdir: Path, name: str, cmd: list[str], cwd: Path, env: dict[str
     else:
         proc = start(sdir, name, cmd, cwd=cwd, env=env)
     rc = wait(sdir, name, timeout=timeout, proc=proc)
-    if rc == EXIT_TIMEOUT:
+    if rc == WAIT_TIMEOUT:
         print(f"run_owned: job {name!r} still running after {timeout:g}s (exit 124): {again}; it re-attaches "
               "(Bash timeout 600000; never poll with sleep or Monitor)", file=sys.stderr)
-        return rc
+        return EXIT_TIMEOUT
     rec = load(sdir, name)
     log = Path(rec.log)
     sys.stdout.write(log.read_text(encoding="utf-8", errors="replace") if log.is_file() else "")
@@ -543,8 +545,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "wait":
             rc = wait(sdir, args.name, timeout=args.timeout)
-            if rc == EXIT_TIMEOUT:
+            if rc == WAIT_TIMEOUT:
                 print(f"run_owned: job {args.name!r} still running after {args.timeout:g}s", file=sys.stderr)
+                return EXIT_TIMEOUT
             elif rc == EXIT_NO_STATUS:
                 print(f"run_owned: job {args.name!r} ended without an exit status (killed?)", file=sys.stderr)
             return rc

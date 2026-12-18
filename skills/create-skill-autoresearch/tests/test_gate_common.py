@@ -34,11 +34,13 @@ class DataSplitReaderTest(TempWorkspace):
     def test_double_quoted_names_are_json_decoded(self) -> None:
         self.assertEqual(self.read('plugin_eval: ["gold-\\u00e9", "a\\"b", "plain"]\n').plugin_eval,
                          ["gold-é", 'a"b', "plain"])
-        self.assertEqual(self.read("plugin_eval:\n  - 'it''s'\n  - \"x\\\\y\"\n").plugin_eval, ["it''s", "x\\y"])
+        self.assertEqual(self.read("plugin_eval:\n  - 'it''s'\n  - \"x\\\\y\"\n").plugin_eval, ["it's", "x\\y"])
 
     def test_flow_lists_split_only_outside_quotes(self) -> None:
         split = self.read('training: ["input/request, urgent.md", \'b, c\', d]\nplugin_eval: [a]\n')
         self.assertEqual(split.gold["training"], ["input/request, urgent.md", "b, c", "d"])
+        split = self.read("training: ['input/customer''s brief.md']\nplugin_eval: [a]\n")
+        self.assertEqual(split.gold["training"], ["input/customer's brief.md"])
         self.assertIn("unclosed quote", self.read('training: ["a, b]\nplugin_eval: [a]\n').gold_error)
 
     def test_non_ascii_case_names_round_trip_through_write_and_read(self) -> None:

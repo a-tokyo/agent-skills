@@ -99,8 +99,8 @@ def _strip_comment(line: str) -> str:
 
 
 def _unquote(token: str) -> str:
-    """A double-quoted token decodes as JSON (as write_gate_cases emits it), a single-quoted one loses its quotes;
-    anything else is kept as written."""
+    """A double-quoted token decodes as JSON (as write_gate_cases emits it), a single-quoted one loses its quotes
+    and decodes YAML's doubled apostrophe ('' -> '); anything else is kept as written."""
     token = token.strip()
     if len(token) >= 2 and token[0] == token[-1] == '"':
         try:
@@ -109,7 +109,7 @@ def _unquote(token: str) -> str:
             return token[1:-1]
         return decoded if isinstance(decoded, str) else token[1:-1]
     if len(token) >= 2 and token[0] == token[-1] == "'":
-        return token[1:-1]
+        return token[1:-1].replace("''", "'")
     return token
 
 

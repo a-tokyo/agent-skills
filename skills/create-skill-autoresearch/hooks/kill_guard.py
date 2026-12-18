@@ -53,7 +53,7 @@ if os.name == "nt":  # the host gets its "allow" answer, so no shell call or tur
 MESSAGE = ("Blocked by create-skill-autoresearch's kill guard. Use scripts/run_owned.py stop <name>; "
            "pattern kills hit unrelated processes. To stop one known process, kill its PID "
            "(kill <pid>) in a call that lists no processes.")
-NAME_KILLS = [re.compile(r"\b(?:pkill|killall)\b"), re.compile(r"\bfuser\b.*\s-\w*k")]
+NAME_KILLS = [re.compile(r"\b(?:pkill|killall)\b"), re.compile(r"\bfuser\b.*\s(?:-\w*k|--kill\b)")]
 LISTER = re.compile(r"\b(?:pgrep|pidof|lsof|ps)\b")
 # `kill` as a command word: not `kill-guard` or `kill_guard` (this hook's own files).
 KILLER = re.compile(r"(?<![\w-])kill(?![\w-])")

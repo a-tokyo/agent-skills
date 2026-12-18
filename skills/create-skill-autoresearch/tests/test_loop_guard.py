@@ -127,6 +127,22 @@ class LoopGuardTest(TempWorkspace):
         self.log(zero, {"experiment": 1, "commit": commit, "metric": 0.81, "status": "discard"})
         self.assertTrue(self.loop().startswith("LOOP OPEN:"), "below target is not this rule")
 
+    def test_a_baseline_lock_closes_the_loop_below_target_without_touching_the_target(self) -> None:
+        commit = self.git("rev-parse", "HEAD")
+        (self.ws / "output" / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: Demo.\n---\n# Edit\n")
+        self.log({"experiment": 0, "commit": commit, "metric": 0.79, "status": "baseline"})
+        self.assertTrue(self.loop().startswith("LOOP OPEN:"), "below target, unlocked: open")
+        state = self.ws / "work" / "handoffs" / "state.yaml"
+        state.parent.mkdir(parents=True)
+        state.write_text("best_score: 0.79\nbaseline_lock: false\n")
+        self.assertTrue(self.loop().startswith("LOOP OPEN:"), "baseline_lock: false changes nothing")
+        rubric = (self.ws / "work" / "evaluation" / "rubric.yaml").read_text()
+        state.write_text(f"best_score: 0.79\nbest_commit: {commit}\nbaseline_lock: true  # frozen by a human\n")
+        self.assertTrue(self.loop().startswith("LOOP DONE: baseline_lock: true in work/handoffs/state.yaml"),
+                        self.loop())
+        self.assertTrue(self.denied())
+        self.assertEqual((self.ws / "work" / "evaluation" / "rubric.yaml").read_text(), rubric, "target unchanged")
+
     def test_a_plateau_below_target_closes_the_loop(self) -> None:
         """Round 6 adversary: target 0.85, plateau_window 2, measured noise 0.03, 0.700 -> 0.705 -> 0.704."""
         commit = self.git("rev-parse", "HEAD")

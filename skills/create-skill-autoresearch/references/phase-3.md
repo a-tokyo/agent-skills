@@ -10,11 +10,11 @@ Inputs: `work/research/00-synthesis.md`, `rubric.yaml`, `manifest.yaml` and the 
 Write `work/experiments/DESIGN.md`: purpose; name and description (3.3); structure (sections, references, length);
 invocation mode, information hierarchy (step vs reference; inline vs disclosed, and the branch licensing each) and leading-word candidates, per **writing-for-agents**; the
 deterministic/judgement split (lookups, filtering, arithmetic and validation become bundled scripts, the rest stays
-prose); integration points; terminology and voice; numbered design decisions with their rationale.
+prose); integration points; terminology and voice; numbered design decisions with rationale.
 
 ## 3.2 Grill the Design
 
-Before writing the skill, challenge the design: how it fails in practice, which decisions are assumed not justified,
+Before drafting, challenge the design: how it fails in practice, which decisions are assumed not justified,
 whether it matches the gold standards, whether a simpler design exists. Present the concerns; iterate until it survives.
 
 ## 3.3 Generate SKILL.md Draft
@@ -23,7 +23,7 @@ Author with **skill-creator**'s writing guide, feeding it DESIGN.md and the synt
 skip its eval loop and packaging (3.4-5 replace them). Without it, write the draft directly (standalone-fallback.md, read only when skill-creator is missing).
 Either way, the draft passes this checklist, the hard constraints' single source:
 - `name`: <= 64 chars, lowercase letters, digits and hyphens, no leading, trailing or double hyphen, no XML tags, no
-  reserved words `anthropic`/`claude` (a Claude platform rule; keep it on every host); matches its folder name; descriptive kebab-case matching
+  reserved words `anthropic`/`claude` (a Claude rule; keep it everywhere); matches its folder name; descriptive kebab-case matching
   the set it ships with; not vague (`helper`, `utils`)
 - `description`: non-empty, <= 1024 chars measured on the joined folded block, no `<` or `>`,
   third person, states WHAT it does and WHEN to use it; leading word first, one trigger per branch, no
@@ -76,16 +76,17 @@ case's fixtures, never the build root, as `CSA_EXECUTOR=1 claude -p --plugin-dir
 ## 3.5 Measure Baseline
 
 Run `evaluate.sh` on the draft and commit it (`git add output/<skill-name> && git commit -m "baseline"`: the loop's
-revert needs that parent). Score its held-out case(s) (4.2: `evaluate.sh <case>` per case), log experiment 0 in `autoresearch.jsonl` (4.1) with that commit's hash (`git rev-parse HEAD`) and `held_out`, and report
-both. Re-run `evaluate.sh` twice more (lite: once) on that commit and append `{"type": "noise_estimate", "noise_threshold":
-<max - min of those overall_score values>}`: the noise threshold for the fast path, the loop and its guard (0.01 when
-smaller or not logged). A failing metric command here: fix `evaluate.sh` first (4.1).
+revert needs that parent), then twice more (lite: once) before any log line: once experiment 0 at target is logged,
+the loop guard denies a no-argument `evaluate.sh`. Score its held-out case(s) (4.2: `evaluate.sh <case>` each), log
+experiment 0 in `autoresearch.jsonl` (4.1) with that commit's hash (`git rev-parse HEAD`) and `held_out`, then
+`{"type": "noise_estimate", "noise_threshold": <max - min of those overall_scores>}`, the fast path, loop and guard's
+noise threshold (0.01 if smaller or unlogged). Report both. A failing metric command: fix `evaluate.sh` (4.1).
 
 **Fast path, decided now.** Run `python3 <skill-dir>/scripts/check_gate.py --next`. The fast path (the baseline's
 `metric` and `held_out` at `target_score`, no overfitting gap, the skill unchanged since) skips the Phase 4 loop and
-4.6: run 3.6, then the gate it prints. A gold Δ <= 0 or (panel-verdict path) a panel ITERATE returns this build to
-Phase 4, then 5.0 again. While it holds, the loop guard denies `evaluate.sh` with no argument. Otherwise `--next`
-says why (a training score its held-out score does not back is the overfitting signal): Phase 4, then 3.6.
+4.6: run 3.6, then the gate it prints. A gold Δ <= 0 or (panel-verdict path) a panel ITERATE returns the build to
+Phase 4, then 5.0 again. Otherwise `--next` says why (a training score its held-out score does not back is
+overfitting): Phase 4, then 3.6.
 
 ## 3.6 Scaffold the Eval Suite
 

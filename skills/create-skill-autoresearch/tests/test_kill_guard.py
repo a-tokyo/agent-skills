@@ -86,6 +86,8 @@ LISTING_AND_KILL = [
 BLOCKED = [
     "lsof -ti :8080 | xargs kill",
     "fuser -k 8080/tcp",
+    "fuser --kill 8080/tcp",
+    "fuser -v --kill -TERM 8080/tcp",
     "pkill -f gate.py",
     "pkill -9 -f 'claude plugin eval'",
     "killall python3",

@@ -644,13 +644,26 @@ def _plateau(scored: list[dict], noise: float) -> int:
     return streak
 
 
+STATE = Path("work/handoffs/state.yaml")
+BASELINE_LOCK = re.compile(r"^baseline_lock:\s*(?:true|yes|on)\s*(?:#.*)?$", re.I | re.M)
+
+
+def baseline_locked(workspace: Path) -> bool:
+    """A human set `baseline_lock: true` in work/handoffs/state.yaml (operating-rules.md 4.4; tuning.md)."""
+    try:
+        return bool(BASELINE_LOCK.search((workspace / STATE).read_text(encoding="utf-8")))
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def loop_done(workspace: Path, skill: str | None = None) -> tuple[bool, str]:
     """(the Phase 4 loop is over, why), from the experiment log (phase-4.md 4.3): the 3.5 fast path holds, the
     `max_iterations` budget (rubric.yaml) is spent, or, with every scored experiment's held-out score logged
     (held_out) and the last kept one's metric not above it by more than the noise threshold (noise_threshold), on
     the held-out scores: the best kept is at its maximum (1.0), the last `plateau_window` (rubric.yaml) experiments
     each scored within the noise threshold of the best kept before it, at any score, or the last experiment brought
-    the build to or kept it at target_score with no gain above that threshold. It reopens for one more metric run
+    the build to or kept it at target_score with no gain above that threshold, or a human set `baseline_lock: true`
+    in work/handoffs/state.yaml (target_score is left as it is). It reopens for one more metric run
     when the panel's latest consensus is ITERATE or BLOCK and newer than the log (never on a checkable skill:
     metric-first, the panel is a review; nor once a fix cycle opened), when only experiment 0 is logged and a newer gate scored a gold case at
     delta <= 0 (phase-3.md 3.5), or when only the description changed since the last kept experiment (4.6)."""
@@ -668,7 +681,10 @@ def loop_done(workspace: Path, skill: str | None = None) -> tuple[bool, str]:
             and (names := _gold_non_positive(workspace)):
         return False, (f"the gate scored gold delta<=0 on {', '.join(names)} with only experiment 0 logged "
                        "(phase-3.md 3.5)")
-    if fast_path(workspace, skill)[0]:
+    if baseline_locked(workspace):
+        done = (f"baseline_lock: true in {STATE.as_posix()}: the best score stands for the exit criteria "
+                "(target_score unchanged; log the real target in the ideas)")
+    elif fast_path(workspace, skill)[0]:
         done = "experiment 0 meets target_score: the 3.5 fast path, so run 3.6 first"
     else:
         try:
@@ -776,12 +792,14 @@ def gate_command(workspace: Path, skill: str, restart: bool = False) -> str:
     try:
         split = read_data_split(workspace / DATA_SPLIT)
         in_sample = bool(split.all_gold()) and not split.gold.get("test")
+        probe_failed = isinstance(split.plugin_eval_available, int) and split.plugin_eval_available != 0
     except GateError:
-        in_sample = False
+        in_sample = probe_failed = False
     if in_sample:
         args.append("--in-sample")
     invoked = (workspace / "output" / skill / "SKILL.md").is_file() and _model_invoked(workspace, skill)
-    if not os.environ.get("CLAUDECODE") or not invoked:
+    # a failed `claude plugin eval --help` probe (recorded by gate.py) selects the manual protocol even here
+    if not os.environ.get("CLAUDECODE") or not invoked or probe_failed:
         args += ["--executor", "<single-call|agentic>"]
     return " ".join(args)
 
@@ -984,6 +1002,8 @@ def next_action(workspace: Path, skill: str | None = None) -> Next:
             have = panel.current_receipts(workspace, skill_sha, rubric.sha256)
             if len(have) == len(panel.roles(workspace)):
                 consensus = panel.write_consensus(workspace, name, skill_sha)
+                if consensus.label in REOPENED:  # route again: the Phase 4 return or a fix cycle comes first
+                    return next_action(workspace, skill)
         except panel.RoundsExhausted as exc:
             return _verdict(workspace, "UNSHIPPED", [], str(exc), unfinished, False)
         except GateError as exc:

@@ -211,7 +211,7 @@ def run_owned_job(sdir: Path, name: str, cmd: list[str], cwd: Path, timeout: flo
         proc = _ACTIVE[name] = run_owned.start(sdir, name, cmd, cwd=cwd, env=env)
     deadline = time.monotonic() + timeout
     while (rc := run_owned.wait(sdir, name, timeout=max(0.0, min(POLL_SECONDS, deadline - time.monotonic())),
-                                proc=proc)) == run_owned.EXIT_TIMEOUT:
+                                proc=proc)) == run_owned.WAIT_TIMEOUT:
         if _STOP.is_set():
             raise GateStopped()
         if time.monotonic() >= deadline:
@@ -472,14 +472,14 @@ def wait_gate(ws: Path, timeout: float | None, proc: subprocess.Popen | None = N
         return EXIT_PRECONDITION
     rc = run_owned.wait(sdir, JOB, timeout=timeout, proc=proc)
     log = Path(rec.log).read_text(encoding="utf-8", errors="replace") if Path(rec.log).is_file() else ""
-    if rc == run_owned.EXIT_TIMEOUT:
+    if rc == run_owned.WAIT_TIMEOUT:
         last = next((line.strip() for line in reversed(log.splitlines()) if line.strip()), "") if verbose else ""
         # One line, kept short: a builder that cut the wait short (a smaller --wait-timeout to fit a shell tool's
         # 120 s default) is told how to make the next call the last one (hosts.md "Gate wait").
         print(f"gate: still running after {_elapsed(rec.started)} (exit 124): re-issue the same --detach --wait or "
               f"call --wait again; Bash timeout 600000, default --wait-timeout"
               f"{f' (last: {last}; log {rec.log})' if last else ''}", file=sys.stderr)
-        return rc
+        return run_owned.EXIT_TIMEOUT
     routine = "gate: mode="  # the job's first line, which repeats what the caller asked for
     keep = rc != 0 or verbose
     sys.stdout.write(log if keep else "".join(l for l in log.splitlines(True) if not l.startswith(routine)))

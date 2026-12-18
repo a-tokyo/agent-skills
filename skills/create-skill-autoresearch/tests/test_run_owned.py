@@ -305,6 +305,16 @@ class StartWaitTest(TempWorkspace):
         self.assertEqual((out.returncode, self.runs()), (5, 1), out.stderr)
         self.assertIn("ended since the last call", out.stderr)
 
+    def test_a_finished_job_that_exits_124_is_reported_not_still_running(self) -> None:
+        cmd = py("print('own 124'); raise SystemExit(124)")
+        out = self.run_script("run_owned.py", "start", "ev", "--wait", "--timeout", "30", "--", *cmd)
+        self.assertEqual(out.returncode, 124, out.stderr)
+        self.assertNotIn("still running", out.stderr)
+        self.assertIn("own 124", out.stdout, "the finished job's log is printed")
+        sdir = run_owned.state_dir(self.ws)
+        self.assertEqual(run_owned.wait(sdir, "ev", timeout=5), 124, "wait() returns the job's own code")
+        self.assertTrue(run_owned.load(sdir, "ev").reported)
+
     def test_a_running_job_with_another_command_is_refused(self) -> None:
         self.assertEqual(self.run_script("run_owned.py", "start", "ev", "--", *SLEEP).returncode, 0)
         out = self.run_script("run_owned.py", "start", "ev", "--wait", "--", *TRUE)

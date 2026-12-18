@@ -64,6 +64,17 @@ class NextTest(MetricFirstFixture):
         self.assertIn("timeout 600000", out, "the shell call's timeout is stated with the command")
         self.assertIn("--executor <single-call|agentic>", self.next(CLAUDECODE=""), "manual mode names an executor")
 
+    def test_a_failed_plugin_eval_probe_inside_claude_code_asks_for_an_executor(self) -> None:
+        self.evaluate()
+        self.log(0.95)
+        split = self.ws / "work" / "evaluation" / "data-split.yaml"
+        self.assertIn("plugin_eval_available: 0", split.read_text())
+        # as gate.py records a failed `claude plugin eval --help` probe (manual mode, then no --executor: no gate.json)
+        split.write_text(split.read_text().replace("plugin_eval_available: 0", "plugin_eval_available: 1"))
+        self.assertFalse((self.ws / "work" / "evaluation" / "gate.json").exists())
+        command = next(line for line in self.next().splitlines() if "gate.py --workspace" in line)
+        self.assertIn("--executor <single-call|agentic>", command, "the recorded failed probe means manual mode")
+
     def test_unscored_edits_go_to_rescore_not_the_gate(self) -> None:
         self.evaluate()
         # experiment 1 at target with no gain: the loop is done
@@ -202,6 +213,34 @@ class NextTest(MetricFirstFixture):
         self.assertIn("`Verdict: UNSHIPPED` (a terminal ITERATE: no Phase 4 budget left)", out)
         self.assert_no_gate(out)
         self.assertTrue(lines)
+
+    def iterate_recorded_by_next(self, spent: bool) -> str:
+        """An llm-judge ITERATE whose consensus --next records itself, with the Phase 4 budget left or spent."""
+        self.rubric("llm-judge")
+        self.evaluate()
+        if spent:
+            rubric = self.ws / "work" / "evaluation" / "rubric.yaml"
+            rubric.write_text(rubric.read_text().replace("max_iterations: 20", "max_iterations: 1"))
+            self.log(0.95, {"experiment": 1, "commit": self.commit, "metric": 0.9, "held_out": 0.9, "status": "discard"})
+        else:
+            self.log(0.95)
+        self.gate()
+        for role, pair in {"verifier-a": (5, 5), "verifier-b": (5, 6), "devils-advocate": (5, 5)}.items():
+            self.assertEqual(self.submit(role, pair).returncode, 0)
+        out = self.next()  # records the consensus itself, then routes on it
+        self.assertEqual(json.loads((self.ws / "work" / "experiments" / "panel" / "consensus.json").read_text())
+                         ["label"], "ITERATE")
+        self.assert_no_gate(out)
+        return out
+
+    def test_an_iterate_next_records_with_budget_left_returns_to_phase_4(self) -> None:
+        out = self.iterate_recorded_by_next(spent=False)
+        self.assertIn("NEXT: Phase 4 (phase-4.md): LOOP OPEN: the panel's latest consensus, ITERATE", out)
+        self.assertNotIn("UNSHIPPED", out)
+
+    def test_an_iterate_next_records_with_the_budget_spent_is_unshipped(self) -> None:
+        out = self.iterate_recorded_by_next(spent=True)
+        self.assertIn("`Verdict: UNSHIPPED` (a terminal ITERATE: no Phase 4 budget left)", out)
 
     def test_json(self) -> None:
         data = json.loads(self.run_script("check_gate.py", "--next", "--json").stdout)
