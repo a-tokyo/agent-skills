@@ -85,9 +85,10 @@ def main() -> int:
         evaluation.mkdir(parents=True)
         (evaluation / "gate.json").write_text(json.dumps({"model": "claude-haiku-5-5"}))
         (evaluation / "plugin-eval.json").write_text(json.dumps({"costUsd": 0.5}))
-        (evaluation / "plugin-eval.prev.json").write_text(json.dumps({"costUsd": 0.25}))
+        (evaluation / "plugin-eval.1.prev.json").write_text(json.dumps({"costUsd": 0.25}))
+        (evaluation / "plugin-eval.2.prev.json").write_text(json.dumps({"costUsd": 0.125}))
         price = cost.PRICE_PER_MTOK["haiku"] / 1e6
-        check("gate counts the replaced run too", cost.gate_plugin_units(run), 0.75 / price)
+        check("gate sums all three runs (two archived)", cost.gate_plugin_units(run), 0.875 / price)
 
     for failure in failures:
         print("FAIL:", failure)

@@ -301,6 +301,39 @@ class PanelPathFixCycleTest(FixCycleFixture):
         self.assertNotIn("fix cycle", nxt)
         self.assertIn("LOOP OPEN", nxt)
 
+    def high_panel(self, veto: dict | None = None) -> str:
+        """High scores from all three (the label is SHIP); the Devil's Advocate may file a cited veto."""
+        self.log(0.95)
+        self.gate()
+        for role in THREE:
+            self.score(role, (9, 9), veto=veto if role == "devils-advocate" else None)
+        return self.run_script("check_gate.py", "--consensus").stdout
+
+    def test_high_scores_without_a_veto_ship(self) -> None:
+        consensus = self.high_panel()
+        self.assertIn("PANEL CONSENSUS: SHIP (allows SHIP)", consensus)
+        line = next(x for x in consensus.splitlines() if x.startswith("PANEL CONSENSUS"))
+        self.assertTrue(self.finish("SHIP", line)["finished"])
+
+    def test_a_cited_safety_veto_blocks_high_scores_and_a_resolved_one_lifts_it(self) -> None:
+        """G1: the veto counts on the panel-verdict path, not only on metric-first."""
+        consensus = self.high_panel({"kind": "safety", **CITED})
+        self.assertIn("PANEL CONSENSUS: SHIP (allows UNSHIPPED; veto: devils-advocate safety)", consensus)
+        line = next(x for x in consensus.splitlines() if x.startswith("PANEL CONSENSUS"))
+        self.assertIn("allows at most UNSHIPPED", self.finish("SHIP", line)["reason"])
+        (self.ws / "BENCHMARK.md").unlink()
+        offer = self.next()
+        self.assertIn("veto devils-advocate safety", offer)
+        self.assertIn("devils-advocate.veto (safety)", offer)
+        self.open()
+        self.fix(findings=("devils-advocate.veto",))
+        self.gate()
+        self.recheck("devils-advocate", {"devils-advocate.veto": self.resolved()})
+        head, lines = self.verdict_lines()
+        self.assertIn("`Verdict: SHIP`", head)
+        self.assertTrue(lines[-1].startswith("SHIP RULE: SHIP (fix cycle 1; panel caps at SHIP)"), lines[-1])
+        self.assertTrue(self.finish("SHIP", *lines[1:])["finished"])
+
     def test_an_uncited_escalate_ends_unshipped_as_before(self) -> None:
         self.log(0.95)
         self.gate()

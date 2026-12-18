@@ -78,7 +78,8 @@ DISCLAIMER_RE = re.compile(
 VERDICT_WINDOW = 6
 FALLBACK_LINES = 20
 GATE_TIMEOUT = 60
-ROLES = ("verifier-a", "verifier-b", "devils-advocate")
+ROLES = ("verifier-a", "verifier-b", "devils-advocate")  # the full llm-judge panel
+RECEIPT_ROLES = ROLES + ("reviewer",)  # the one-reviewer panel (lite profile or metric-first) writes reviewer.json
 RANK = {"UNSHIPPED": 0, "SHIP WITH CAVEATS": 1, "SHIP": 2}
 
 
@@ -154,7 +155,7 @@ def _json(path: Path) -> dict:
 def panel_of(ws: Path) -> tuple[list[str], str | None, str | None]:
     """(roles with a receipt, the consensus label, the verdict it allows) under work/experiments/panel/."""
     panel = ws / "work" / "experiments" / "panel"
-    roles = [role for role in ROLES if (panel / f"{role}.json").is_file()]
+    roles = [role for role in RECEIPT_ROLES if (panel / f"{role}.json").is_file()]
     consensus = _json(panel / "consensus.json")
     return roles, consensus.get("label"), consensus.get("allowed")
 

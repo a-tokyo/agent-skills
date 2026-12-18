@@ -1002,7 +1002,7 @@ def next_action(workspace: Path, skill: str | None = None) -> Next:
             have = panel.current_receipts(workspace, skill_sha, rubric.sha256)
             if len(have) == len(panel.roles(workspace)):
                 consensus = panel.write_consensus(workspace, name, skill_sha)
-                if consensus.label in REOPENED:  # route again: the Phase 4 return or a fix cycle comes first
+                if consensus.label in REOPENED or consensus.vetoes:  # route again: Phase 4 or a fix cycle first
                     return next_action(workspace, skill)
         except panel.RoundsExhausted as exc:
             return _verdict(workspace, "UNSHIPPED", [], str(exc), unfinished, False)

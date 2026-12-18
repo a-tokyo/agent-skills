@@ -158,8 +158,9 @@ numbers in [verdict-rules.json](verdict-rules.json), their one home: `caveat_mar
 ESCALATE, BLOCK and ITERATE allow only `UNSHIPPED` as the build's terminal verdict; `check_gate.py --finish`
 rejects a BENCHMARK.md verdict above the label the consensus allows, or above the gold gate's cap (`GOLD GATE:`,
 verdict-rules.json `gold_gate`): a 5.0 gold Δ <= 0 allows at most SHIP WITH CAVEATS, one below -`caveat_margin` only
-`UNSHIPPED`, as on the metric-first path. A majority with two equally close pairs takes
-the lower pair (the conservative reading).
+`UNSHIPPED`, as on the metric-first path. A member's cited `veto` (kinds below) caps any label at `UNSHIPPED`,
+whatever the scores (the line reads `(allows UNSHIPPED; veto: …)`); a fix cycle that resolves it lifts the cap to
+the label's own. A majority with two equally close pairs takes the lower pair (the conservative reading).
 
 ### Metric-First: The Panel as a Review
 

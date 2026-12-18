@@ -14,6 +14,8 @@ A receipt keeps the member's cited failure scenarios (`evidence` and `repro`) as
 With `metric: answer-key` the panel is a review: its consensus allows UNSHIPPED only on a veto (a hard defect a
 receipt cites), and check_gate.py decides the rest from the gate and the Phase 4 metric (verdict-rules.json
 metric_first).
+On the panel-verdict path a veto likewise caps the consensus at UNSHIPPED whatever the scores (a fix cycle that
+resolves it lifts the cap).
 """
 
 from __future__ import annotations
@@ -465,7 +467,7 @@ class Consensus:
     def line(self) -> str:
         overall = "n/a" if self.overall is None else f"{self.overall:.3f}"
         allows = (f"review; veto: {', '.join(self.vetoes) or 'none'}" if self.checkable else
-                  f"allows {self.allowed}")
+                  f"allows {self.allowed}" + (f"; veto: {', '.join(self.vetoes)}" if self.vetoes else ""))
         return (f"PANEL CONSENSUS: {self.label} ({allows}); overall={overall} "
                 f"target={self.target:.2f}; blocked: {', '.join(self.blocked) or 'none'}; "
                 f"deadlocked: {', '.join(self.deadlocked) or 'none'}; "
@@ -524,9 +526,11 @@ def compute(workspace: Path, skill: str, skill_sha: str) -> Consensus:
     else:
         result.label = "ITERATE"
     result.allowed = r["allowed_terminal"][result.label]
+    result.vetoes = [f"{role} {final[role]['veto']['kind']}" for role in members if final[role].get("veto")]
     if rubric.checkable:  # a review: only a cited hard defect caps the verdict; check_gate.ship_rule decides the rest
-        result.vetoes = [f"{role} {final[role]['veto']['kind']}" for role in members if final[role].get("veto")]
         result.allowed = "UNSHIPPED" if result.vetoes else "SHIP"
+    elif result.vetoes:  # a cited hard defect caps the panel-verdict path too, whatever the scores
+        result.allowed = "UNSHIPPED"
     return result
 
 

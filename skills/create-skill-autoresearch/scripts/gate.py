@@ -390,8 +390,11 @@ def run_gate(ws: Path, args: argparse.Namespace) -> int:
                   "options_sha256": options_sha256(args),
                   **_input_hashes(ws, skill, cases), "started": now(), "finished": None}
         write_json(ws / GATE_RECORD, record)
-        if (ws / artifact).exists():  # set aside, so a stale artifact can never pass
-            os.replace(ws / artifact, ws / artifact.with_name(artifact.stem + ".prev.json"))
+        if (ws / artifact).exists():  # set aside, so a stale artifact can never pass; each under its own name
+            n = 1  # (<stem>.<n>.prev.json: still a *.prev.json, so never a gate input; cost tallies keep every run)
+            while (ws / artifact.with_name(f"{artifact.stem}.{n}.prev.json")).exists():
+                n += 1
+            os.replace(ws / artifact, ws / artifact.with_name(f"{artifact.stem}.{n}.prev.json"))
         print(f"gate: mode={mode} (plugin eval probe exit {available}, model-invoked={invoked}), "
               f"{len(cases)} cases x {args.runs} runs per arm", file=sys.stderr)
         log_attempt(ws, "gate")

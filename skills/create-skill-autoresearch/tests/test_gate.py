@@ -175,7 +175,17 @@ class GatePluginTest(TempWorkspace):
         out = self.run_script("gate.py", "--model", "m", FAKE_MODE="silent")
         self.assertEqual(out.returncode, 1)
         self.assertIn("plugin-eval.json not found", out.stdout)
-        self.assertTrue((self.ws / "work" / "evaluation" / "plugin-eval.prev.json").is_file())
+        self.assertTrue((self.ws / "work" / "evaluation" / "plugin-eval.1.prev.json").is_file())
+
+    def test_each_replaced_artifact_keeps_its_own_archive(self) -> None:
+        """G2: a third run must not overwrite the first run's archive (cost tallies sum every one)."""
+        self.make_build(self.CASES)
+        for _ in range(3):
+            self.assertEqual(self.run_script("gate.py", "--model", "m").returncode, 0)
+        evaluation = self.ws / "work" / "evaluation"
+        self.assertEqual(sorted(p.name for p in evaluation.glob("plugin-eval*.json")),
+                         ["plugin-eval.1.prev.json", "plugin-eval.2.prev.json", "plugin-eval.json"])
+        self.assertEqual(self.run_script("check_gate.py").returncode, 0, "archives are not gate inputs")
 
     def test_hand_edited_case_list_is_replaced_by_the_suite_on_disk(self) -> None:
         self.make_build(self.CASES)

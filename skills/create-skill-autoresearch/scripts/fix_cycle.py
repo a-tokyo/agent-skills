@@ -188,9 +188,10 @@ def offer(workspace: Path, skill: str) -> Offer | None:
     if not isinstance(reviewed, str) or data.get("skill") != skill:
         return None
     consensus, _ = panel.recorded(workspace, skill, reviewed)
-    if consensus is None or not (consensus.vetoes if consensus.checkable else consensus.label in UNSHIPPING):
+    if consensus is None or not (consensus.vetoes or not consensus.checkable and consensus.label in UNSHIPPING):
         return None
-    if not consensus.checkable and not (consensus.label == "ESCALATE" or check_gate._spent(workspace)
+    vetoed = bool(consensus.vetoes) and consensus.label not in UNSHIPPING  # scores at a ship label, a veto caps it
+    if not consensus.checkable and not (vetoed or consensus.label == "ESCALATE" or check_gate._spent(workspace)
                                         or consensus.panel_round >= consensus.max_panel_rounds):
         return None  # the panel-verdict path still has its Phase 4 return (5.4 ITERATE)
     gate = check_gate.validate(workspace, skill, expect_sha=reviewed)
@@ -204,7 +205,8 @@ def offer(workspace: Path, skill: str) -> Offer | None:
                                       synthesis=bool(consensus.disputed))
     if not (listed := findings(receipts, consensus.checkable)):
         return None
-    what = f"veto {', '.join(consensus.vetoes)}" if consensus.checkable else f"consensus {consensus.label}"
+    what = (f"veto {', '.join(consensus.vetoes)}" if consensus.checkable or vetoed else
+            f"consensus {consensus.label}")
     return Offer(1, reviewed, reviewed, listed, f"the panel's {what} rests on cited findings")
 
 
@@ -491,7 +493,8 @@ def rule(workspace: Path, gate, skill_sha: str) -> CycleRule | None:
     target = consensus.target
     metric_text = f"{how} -> {value:.3f} target {target:.2f}" if value is not None else f"none ({how})"
     panel_cap = None if consensus.checkable else (
-        consensus.allowed if consensus.label not in UNSHIPPING else "SHIP WITH CAVEATS")
+        panel.rules()["allowed_terminal"][consensus.label] if consensus.label not in UNSHIPPING
+        else "SHIP WITH CAVEATS")  # the label's own cap: a resolved veto no longer holds it at UNSHIPPED
     levels = [gate_cap, _metric_level(workspace, value)] + ([panel_cap] if panel_cap else []) + (
         ["UNSHIPPED"] if unresolved else [])
     return CycleRule(last["n"], min(levels, key=panel.RANK.__getitem__), gate_text, metric_text, consensus.line(),

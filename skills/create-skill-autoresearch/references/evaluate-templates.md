@@ -44,9 +44,26 @@ set -euo pipefail
 
 # No argument: score each training case, then emit the mean of every METRIC over the cases
 # (each dimension, then overall_score, the primary metric)
+training_cases() {  # the `training` list, block (`- input/a.md` lines) or flow (`[input/a.md, input/b.md]`)
+  python3 - "$1" <<'PY'
+import re, sys
+on = False
+for raw in open(sys.argv[1]):
+    line = re.sub(r"\s+#.*", "", raw.rstrip())
+    if line.startswith("training:"):
+        flow, on = line[len("training:"):].strip(), True
+        if flow.startswith("["):
+            print("\n".join(x.strip(" \"'") for x in flow.strip("[]").split(",") if x.strip(" \"'")))
+            break
+    elif on and line[:1] not in ("", " ", "\t", "#"):
+        break
+    elif on and line.lstrip().startswith("- "):
+        print(line.lstrip()[2:].strip(" \"'"))
+PY
+}
+
 if [ $# -eq 0 ]; then
-  awk '/^training:/{f=1;next} /^[^ #]/{f=0} f && /^ *- /{gsub(/^ *- *"?|"? *(#.*)?$/,""); print}' \
-    work/evaluation/data-split.yaml \
+  training_cases work/evaluation/data-split.yaml \
   | while read -r case_path; do "$0" "$case_path" | grep '^METRIC '; done \
   | awk -F'[ =]' '{s[$2]+=$3; n[$2]++} END {if (!n["overall_score"]) exit 1
       for (k in s) if (k != "overall_score") printf "METRIC %s=%.4f\n", k, s[k]/n[k]

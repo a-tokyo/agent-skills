@@ -87,7 +87,7 @@ def _price(model: str | None) -> float | None:
 
 def gate_plugin_units(run: Path) -> float:
     evaluation = _workspace(run) / "work" / "evaluation"
-    # plugin-eval.prev.json keeps the run a re-gate replaced; both were paid for.
+    # plugin-eval.<n>.prev.json (older: plugin-eval.prev.json) keeps each run a re-gate replaced; all were paid for.
     cost = 0.0
     for artifact in sorted(evaluation.glob("plugin-eval*.json")):
         try:

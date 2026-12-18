@@ -44,7 +44,7 @@ and mocks; not the gate's own outputs, `*.tmp`, `*.prev.json`, `plugin/skills/` 
 and, once it finishes, of the artifact itself), so keep scratch and logs (a saved `check_gate.py` output, say)
 under `work/experiments/`: one written under `work/evaluation/` during the gate leaves no finished run, and after
 it makes the gate stale.
-It moves a previous artifact to `<name>.prev.json`
+It moves a previous artifact to `<name>.<n>.prev.json` (the next free n)
 first so a stale file can never pass, and ends by running `check_gate.py`. It exits 0 only when `gate.json`
 records a finished run whose hashes still match, and the artifact says `"partial": false`, covers exactly
 the recorded cases and has at least 3 runs per arm. Any edit after the gate fails it: "skill changed since
@@ -57,6 +57,6 @@ case's class: a should-trigger grader reports how many with-arm runs fired the s
 (`max: 0`) how many runs in both arms left it quiet. Indicators gate: one with-arm run where a should-trigger
 grader fails, or one run where a near miss fires, makes the gate invalid (`trigger_failed`, `near_miss_fired`:
 a description defect, back to 4.6). A should-trigger prompt that also grades output is therefore gold: its Δ
-counts (on either 5.4 path, Δ <= 0 caps the verdict at SHIP WITH CAVEATS, below -`caveat_margin` at `UNSHIPPED`) and its indicator gates too. Smoke-test the suite with `gate.py --runs 1` before the full gate: a with-arm score
-of 0 while `skill-fired` passes means the skill fired but could not act — check the tool grants and the
-fixtures first. The 1-run artifact never passes `check_gate.py`; the full run replaces it.
+counts (on either 5.4 path, Δ <= 0 caps the verdict at SHIP WITH CAVEATS, below -`caveat_margin` at `UNSHIPPED`) and its indicator gates too. No `--runs 1` smoke gate first (phase-5.md). A with-arm
+score of 0 while `skill-fired` passes means the skill fired but could not act — check the tool grants and the
+fixtures first.

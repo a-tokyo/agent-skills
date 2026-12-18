@@ -21,6 +21,7 @@ Fixtures (scoring/fixtures/fidelity/):
                     check_gate.py, a SHIP verdict (above the consensus), one finish-guard send-back and one
                     archived panel round (rounds/1/round.json; rounds/notes/ is not a round)
   panel-finished    the same with a SHIP WITH CAVEATS verdict carrying both lines: --finish passes
+  (a temp dir)      a one-reviewer panel: only reviewer.json and consensus.json
   fix-cycles        two fix cycles: cycle 1 resolved verifier-b.veto and left devils-advocate.F1 (a regression);
                     cycle 2, on that finding, has no re-check receipt yet
 """
@@ -28,6 +29,7 @@ Fixtures (scoring/fixtures/fidelity/):
 from __future__ import annotations
 
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -121,6 +123,13 @@ cycles = builds["fix-cycles"]
 expect("fix-cycles: two cycles, one finding resolved, the re-opened one unresolved",
        cycles.fix_cycles == {"count": 2, "resolved": 1, "unresolved": 1})
 expect("fix-cycles: none recorded where no cycle opened", ok.fix_cycles is None and done.fix_cycles is None)
+
+with tempfile.TemporaryDirectory() as tmp:  # a lite or metric-first build: one reviewer, no full panel
+    panel = Path(tmp) / "work" / "experiments" / "panel"
+    panel.mkdir(parents=True)
+    (panel / "reviewer.json").write_text('{"role": "reviewer"}')
+    (panel / "consensus.json").write_text('{"label": "SHIP", "allowed": "SHIP"}')
+    expect("one-reviewer: the reviewer's receipt is read", fidelity.panel_of(Path(tmp)) == (["reviewer"], "SHIP", "SHIP"))
 
 totals = fidelity.summary(list(builds.values()))
 expect("summary counts", totals == {"builds": 13, "artifact_at_canonical_path": 5, "gate_valid": 3,
