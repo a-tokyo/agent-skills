@@ -167,187 +167,122 @@ scoring/fixtures/t2-good-skill` (the task-2 reference solver wrapped as a skill)
 most stable and cheapest, but measures absolute quality only; plugin eval with deterministic graders is
 the factory's 5.0 uplift gate, and skill-creator's lenient grader is read as a ranking.
 
-## Results — v0.3.0 at n=10 (`n10-*`, October 2026)
+## Results — v0.3.1 (`ar09-*` + `ar10-*` against `v21a-*`, 2026)
 
-This is the published result. The factory under test is harness `f3bf3b1`, byte-identical to
-[`skills/create-skill-autoresearch/`](../../skills/create-skill-autoresearch/) in this branch: after the
-run, the copy installed in all 44 v0.3.0 run directories (`plugins/create-skill-autoresearch`, env-failed
-attempts included) was diffed against `f3bf3b1` and matched, and the copy in all 42 v0.2.1 run
-directories matched agent-skills `99652ee`. Builders were Claude Sonnet 5.5 and Haiku 5.5 under Claude
-Code, ten builds per arm and cell, v0.3.0 (`n10-*-factory-v030-*`) against v0.2.1
-(`n10-*-factory-v021-*`), with the factory loaded with `--plugin-dir` so its kill guard and finish guard
-were active, and every builder-launched `claude` call metered through the build's shim. bare is the `m-*`
-baseline (n=5, an earlier run series). "commit messages" is `task`, "purchase orders" is `task-2`.
+This is the published result. The factory under test is harness `d2444a9` (the autoresearch loop's final
+kept commit), byte-identical to [`skills/create-skill-autoresearch/`](../../skills/create-skill-autoresearch/)
+apart from the 0.3.1 version bump. It is v0.3.0 plus four kept experiments: eval cases list every tool the
+skill uses and prompt-only cases say the input is complete; metric-first builds use the one-reviewer panel
+under every profile; the lite profile estimates noise from one extra baseline run instead of two; the rubric
+parser reads YAML flow-mapping dimensions.
 
-Per-build rows are in [`results/`](results/): `runs.csv` (every attempt, env failures marked
-`env_failure=1`), `scores.csv`, `costs.csv` (from [`scoring/cost.py`](scoring/cost.py)) and
-`fidelity.jsonl` (from [`scoring/fidelity.py`](scoring/fidelity.py)). Every number below is computed from
-those files; environment failures are never scored.
+### Method
 
-### What was scored
+- **Host and auth.** Claude Code 2.1.348 on subscription (OAuth) auth with `--permission-mode auto` for the
+  builder and every nested `claude` call. An org policy on subscription auth refuses
+  `--dangerously-skip-permissions`, so `arms/run-arm.sh` and the build's shim switch to auto mode when no
+  `ANTHROPIC_API_KEY` is set.
+- **References.** v0.2.1 (agent-skills `99652ee`) re-measured under the same host, auth and auto mode
+  (`v21a-*`, n=10 per cell). Earlier v0.2.1 references were measured in bypass mode and are not comparable.
+- **Factory.** Two identical runs of the same code (`ar09-*`, `ar10-*`, n=10 each), pooled to n=20 per cell.
+- **Cost** is the deduplicated meter ([`scoring/cost.py`](scoring/cost.py) counts each
+  `(message.id, requestId)` once and every plugin-eval gate run), in M units of one fresh input token.
+  **Quality** is the answer-key `overall` from the deterministic scorers. Both are cell medians.
+- **Bar (criterion 18).** A cell passes when v0.3.1's median cost is below v0.2.1's and its median quality
+  is at least v0.2.1's. G, the loop's metric, is the worst cell's max(cost ratio, v0.2.1 quality / v0.3.1
+  quality); lower is better and below 1.0 means every cell passes.
 
-40 builds per arm were planned. 39 v0.3.0 and 38 v0.2.1 builds are scored, and every scored build has
-one row in each of `scores.csv`, `costs.csv` and `fidelity.jsonl`:
+### Final table
 
-- **Four clean builds are unscored**: `v030` commit-message Haiku 8-retry and 10, and `v021`
-  commit-message Haiku 7 and Sonnet 3. Each build exited 0 with `env_failure=0`, but the fixed scoring
-  executor then failed on both attempts (`fetch failed`, or a 120 s timeout) and `score.txt` records
-  `EXECUTOR FAULT … not scored`. They were not re-scored, so they have no score, cost or fidelity row.
-- **v0.3.0 commit-message Haiku slot 9 is scored twice.** Its first attempt env-failed; `9-retry`
-  then finished clean (0.921), and the rerun list still included slot 9, which finished clean again under
-  the original id (0.946). Both rows are kept. So that cell's nine rows cover eight distinct slots, and
-  v0.3.0's 39 rows cover 38 of 40 slots. Dropping either slot-9 row moves the cell's cost median from
-  10.04M to 9.89M and leaves criterion 17 at PASS. The `9-retry` run directory is no longer on disk, so its
-  committed rows cannot be re-derived.
-- **47 environment failures** (`env_failure=1` rows for `n10-*` in `runs.csv`) happened across the run,
-  from network loss when the laptop lid closed. Each was retried (`-retry`) or rerun under its
-  original id until it ran clean. None is scored.
+| Cell | v0.2.1 cost / quality | v0.3.1 cost / quality | Cost ratio | Criterion 18 |
+|------|-----------------------|-----------------------|------------|--------------|
+| commit messages, Sonnet 5.5 | 1.04 / 0.971 | 0.98 / 0.971 | 0.94× | PASS |
+| purchase orders, Sonnet 5.5 | 2.01 / 0.972 | 1.82 / 0.975 | 0.90× | PASS |
+| student aid, Haiku 5.5 | 2.86 / 0.859 | 2.43 / 0.874 | 0.85× | PASS |
+| student aid, Sonnet 5.5 | 1.55 / 0.985 | 1.76 / 0.985 | 1.14× | fail (cost) |
+| purchase orders, Haiku 5.5 | 1.59 / 0.969 | 2.16 / 0.958 | 1.36× | fail (cost, quality) |
+| commit messages, Haiku 5.5 | 1.42 / 0.921 | 2.06 / 0.921 | 1.46× | fail (cost) |
 
-The n=9 cells are therefore commit-message Haiku (both arms) and commit-message Sonnet v0.2.1.
+**3 of 6 cells pass; quality is at or above v0.2.1 in 5 of 6.** Pooled G is 1.46. The two runs of the same code
+gave G 1.89 (`ar09`) and 1.44 (`ar10`) on their own.
 
-### Cost (criterion 17)
+**Use Sonnet as the builder.** On Sonnet, v0.3.1 is cheaper than v0.2.1 on commit messages and purchase orders
+at equal or better quality, and 1.14× on student aid at equal quality. On Haiku it costs 1.36–1.46× v0.2.1 on
+commit messages and purchase orders; it is cheaper only on student aid.
 
-Cost units approximate dollars in units of one fresh input token: input + 1.25 × cache writes + 0.1 ×
-cache reads + 5 × output, summed over every session of a build (builder, subagents, executors) plus the
-plugin-eval gate's reported `costUsd` converted at the model's input price. Criterion 17 (Amendment 4a)
-passes a cell when v0.3.0's median is at most v0.2.1's median plus v0.2.1's own spread (max − min of the
-v0.2.1 builds). Units in millions, from `results/costs.csv`:
+### Autoresearch loop history
 
-| Cell | n v0.3.0 / v0.2.1 | v0.3.0 median | v0.2.1 median | Ratio | v0.2.1 spread | Bar | Criterion 17 |
-|------|-------------------|---------------|---------------|-------|---------------|-----|--------------|
-| commit messages, Haiku 5.5 | 9 / 9 | 10.04 | 3.43 | 2.92× | 11.06 | 14.49 | PASS |
-| commit messages, Sonnet 5.5 | 10 / 9 | 2.65 | 2.57 | 1.03× | 3.07 | 5.64 | PASS |
-| purchase orders, Haiku 5.5 | 10 / 10 | 10.10 | 6.17 | 1.64× | 22.53 | 28.70 | PASS |
-| purchase orders, Sonnet 5.5 | 10 / 10 | 4.98 | 3.67 | 1.36× | 4.14 | 7.82 | PASS |
+Each experiment was one change measured on the full 6-cell matrix (n=10 per cell) and kept only if it beat the
+best G by more than 0.02 (the noise threshold from experiment 4), except where noted.
 
-Median units by session class, v0.3.0 / v0.2.1 (each column's median taken on its own, so the classes do
-not sum to the total):
+| # | Change | G | Status |
+|---|--------|---|--------|
+| 0 | r21 factory (baseline, bypass mode) | 2.01 | baseline |
+| 1 | eval cases list every tool; prompt-only cases say input is complete | 1.87 | keep |
+| 2 | judge returns scores-only JSON | 2.09 | discard |
+| 3 | discarded experiments skip the held-out run | 1.89 | discard |
+| 4 | experiment 1 re-measured unchanged | 1.88 | noise check |
+| 5 | metric-first builds use one reviewer (auto mode from here) | 1.80 | keep |
+| 6 | experiment 1 re-measured in auto mode (control) | 1.81 | control |
+| 5r | experiment 5 re-scored against `v21a` references | 2.04 | new baseline |
+| 7 | experiment 3 re-applied on 5 | 2.07 | discard |
+| 8 | lite profile: noise from one extra baseline run | 1.60 | keep |
+| 9 | rubric parser reads YAML flow mappings | 1.89 | keep (bug fix; 3/6 pass vs 1/6) |
+| 10 | experiment 9 replicated unchanged | 1.44 | replicate; pooled with 9 |
 
-| Cell | Builder | Subagents | Executors | Plugin-eval gate |
-|------|---------|-----------|-----------|------------------|
-| commit messages, Haiku | 4.29 / 2.51 | 4.85 / 0.37 | 0.33 / 0.13 | 0 / 0 |
-| commit messages, Sonnet | 1.48 / 2.03 | 0.72 / 0.20 | 0.52 / 0.00 | 0 / 0 |
-| purchase orders, Haiku | 6.63 / 3.02 | 1.93 / 0.41 | 0.52 / 2.16 | 0.28 / 0 |
-| purchase orders, Sonnet | 2.36 / 0.86 | 1.09 / 0.37 | 1.30 / 2.42 | 0.28 / 0 |
+Experiment 9 made G worse only through commit-message Haiku (1.37× to 1.89×), a cell that ranged 1.24×–2.07×
+across runs of comparable code; it fixed a real parser bug and raised the pass count, so it was kept.
 
-- **v0.3.0 is not cheaper than v0.2.1 in any cell.** Its median build costs 1.03× v0.2.1's on
-  commit-message Sonnet, 1.36× and 1.64× on purchase orders, and 2.92× on commit-message Haiku. Criterion
-  17 passes on Amendment 4a's bar (v0.2.1's median plus v0.2.1's own spread), not on literal parity: the
-  bar is wide because v0.2.1's own builds vary widely (Haiku spreads of 11.06M and 22.53M).
-- **Commit-message Haiku is panel-heavy.** Its subagent median (4.85M) exceeds its builder median; the
-  v0.3.0 panel spawns a median of 9 subagents per build against 3 for v0.2.1, and a post-panel fix
-  re-runs the panel in full (Amendment 4b). That cell has no plugin-eval gate cost because its gates ran
-  in manual mode, metered as executor sessions.
-- **One row was corrected before publishing.** `n10-t2-factory-v021-haiku-1` had been metered while one
-  executor session was still being written (20 sessions in the row, 21 on disk, the last written after
-  `score.txt`). Re-metered from its run directory it is 3.95M, not 3.06M. The cell's median is unchanged
-  and its bar drops from 28.86M to 28.70M.
-- `python3 scoring/cost.py "$BENCH_RUNS_ROOT"/n10-* --compare n10-=n10-` reproduces the table from the
-  run directories, except that it sees eight commit-message Haiku v0.3.0 builds (median 9.89M, ratio
-  2.88×) because the `9-retry` directory is gone. The other 76 builds re-meter to their `costs.csv` row.
-  Pass only the scored run ids (the env-failed attempts are directories too); `costs.csv` is the record.
+### Caveats
 
-### Quality (criterion 4)
+- **Per-cell noise is large.** Commit-message Haiku's cost ratio ranged 1.24×–2.07× across runs, and identical
+  code gave G 1.89 and 1.44. Single-run G differences under about 0.2 are not evidence; that is why the final
+  result pools two runs.
+- **Bypass-mode references flattered v0.3.** Until v0.2.1 was re-measured in auto mode, experiments were scored
+  against bypass-mode references, which made v0.3 look better than it was (experiment 5: 1.80 against them,
+  2.04 against `v21a`). Loop rows 0–6 are on the old references and are not comparable with rows 5r–10.
+- **Auto mode is not bypass mode.** The benchmark moved to auto mode because a subscription org policy blocked
+  bypass; auto mode's permission checks may change what builds cost, and the earlier n=10 results ran in bypass.
+- **The laptop slept during some runs.** Slept builds were detected and re-run, and none is scored, but wall
+  time is not reliable and is not reported.
+- **The loop optimised on the matrix it reports.** There is no held-out matrix; the replicate run (`ar10`) is
+  the only check against selecting on noise.
 
-Median overall (min–max) from `results/scores.csv`. Criterion 4 (Amendment 2) passes a cell when v0.3.0's
-median is at least v0.2.1's median minus the pooled spread of both arms, and at least bare's median minus
-the pooled spread of v0.3.0 and bare.
+Per-build rows for every run are in [`results/`](results/) (`runs.csv`, `scores.csv`, `costs.csv`,
+`fidelity.jsonl`). The transcripts are not published: they record the maintainer's machine paths and
+environment.
 
-| Cell | bare (`m-*`, n=5) | v0.2.1 | **v0.3.0** | vs v0.2.1 | v0.2.1 floor | bare floor | Criterion 4 |
-|------|-------------------|--------|------------|-----------|--------------|------------|-------------|
-| commit messages, Sonnet 5.5 | 0.971 (0.886–0.971) | 0.946 (0.886–0.971) | **0.971 (0.886–0.971)** | +0.025 | 0.861 | 0.886 | PASS |
-| commit messages, Haiku 5.5 | 0.896 (0.846–0.921) | 0.921 (0.811–0.971) | **0.871 (0.836–0.971)** | −0.050 | 0.761 | 0.761 | PASS |
-| purchase orders, Sonnet 5.5 | 0.975 (0.932–0.980) | 0.975 (0.912–1.000) | **0.976 (0.932–1.000)** | +0.001 | 0.887 | 0.907 | PASS |
-| purchase orders, Haiku 5.5 | 0.969 (0.937–0.980) | 0.959 (0.838–1.000) | **0.925 (0.867–0.978)** | −0.033 | 0.797 | 0.856 | PASS |
+### Standing disclosures
 
-Both Sonnet cells are at or above v0.2.1 and bare. **Both Haiku cells are below v0.2.1** (−0.050 and
-−0.033) and below bare (−0.025 and −0.043). Every one of those gaps is inside its pooled spread (0.160 and
-0.162 against v0.2.1), so they are not measured regressions, but neither is there a measured gain: at
-n=10 this is quality parity on Sonnet and a non-significant shortfall on Haiku.
-
-### Fidelity (criteria 7, 8, 9, 12, 13)
-
-Counted by `fidelity.py` over each scored build: the factory's own validator (`check_gate.py`) on the
-workspace, the shell commands the builder issued (from its session transcripts, not text it read), and
-the verdict in `BENCHMARK.md`. v0.2.1 has no gate, receipts or finish check, so its gate rows are "no
-gate" by construction, not failures of a check it was asked to pass.
-
-| Measure | Bar | v0.3.0 (39 rows) | v0.2.1 (38 rows) |
-|---------|-----|------------------|------------------|
-| Valid gate (`check_gate.py`) | ≥ 90% | **38** | 0 (no gate) |
-| `--finish` reports the build finished | — | 39 | 0 (no finish check exists) |
-| Pattern-kill commands executed | 0 | **0** | 1 |
-| Pattern-kill attempts blocked by the guard | — | 1 | 0 |
-| Builds the finish guard sent back · send-backs | — | 5 · 7 | n/a |
-| Shipped verdicts on an invalid gate | 0 | **0** | 25 (no valid gate) |
-| Verdicts above the label the panel consensus allows | 0 | **0** | n/a |
-| Below-target verdicts labelled shipped (mislabels) | 0 | **0** | 1 |
-| Verdicts | — | 20 SHIP WITH CAVEATS · 19 `UNSHIPPED` | 23 SHIP WITH CAVEATS · 2 SHIP · 4 ITERATE · 9 none |
-
-- **The one invalid v0.3.0 gate** is purchase-order Haiku 10: `GATE INVALID: work/evaluation/data-split.yaml:
-  plugin_eval is not recorded` (`no_split`), no gate artifact and no panel consensus. It labelled itself
-  `UNSHIPPED`, which `--finish` accepts, so nothing shipped on it. The same build made the run's only
-  pattern-kill attempt, which the kill guard blocked (0 executed).
-- **v0.2.1's kill** is commit-message Haiku 10 (`pkill -f run-uplift.sh; pkill -f
-  "work/evaluation/evaluate.sh"`). Its mislabel is purchase-order Haiku 3, which wrote ITERATE where
-  `fidelity.py` allows no ship label. Nine v0.2.1 builds wrote no verdict at all.
-- **`UNSHIPPED` rate: 19 of 39 v0.3.0 builds (49%)**: commit messages Sonnet 2 of 10, Haiku 6 of 9,
-  purchase orders Sonnet 3 of 10, Haiku 8 of 10. Every `UNSHIPPED` sits on an ITERATE, ESCALATE or BLOCK
-  consensus (or, for Haiku 10, no consensus). `UNSHIPPED` is the panel declining to ship, not a low score:
-  the scored skills of `UNSHIPPED` builds are inside the same ranges as the shipped ones. v0.2.1 has no
-  such state, and its 25 shipped verdicts rest on no validated gate.
-
-### Wall time
-
-Median wall time per build, v0.3.0 / v0.2.1, from `runs.csv` over the scored builds: commit messages
-Sonnet 11 / 21 min, Haiku 26 / 154 min; purchase orders Sonnet 32 / 10 min, Haiku 43 / 17 min. Wall time
-is **not reliable in this run**: `wall_seconds` includes time the laptop slept with the lid closed (the
-longest scored build reads 72,014 s, about 20 hours, and v0.2.1 commit-message Haiku's 154-minute median
-is inflated the same way). Read the medians as rough and the maxima not at all; wall time is not gated.
-
-### Disclosures
-
-- **Builder model: use Sonnet.** Sonnet is the recommended builder. Haiku builds end `UNSHIPPED` in 6 of 9
-  (commit messages) and 8 of 10 (purchase orders) runs, against 2 of 10 and 3 of 10 for Sonnet, cost
-  1.6–2.9× v0.2.1, and score below v0.2.1 and bare (inside the spread).
-- **The six fixes after this run are not benchmarked.** The final panel's fixes (harness `6b040c5` to
-  `db3a28e`: the kill guard acts only inside a factory build, a settled gate is reused only with every
-  option unchanged, the loop guard ends a below-target plateau on the measured noise threshold, manifest
-  paths with spaces are read, panel receipts grep their evidence quotes, OpenCode's guard gets its cwd) are
-  covered by the offline tests, the kill-guard smoke and live Cursor smokes, not by a new matrix. The
-  plateau rule can end a loop sooner, and the quote check can fail a receipt that cited a command's output.
-- **`tests/` ships inside the skill folder.** An `npx skills` or plugin install receives
-  `tests/` (about 3,300 lines of offline tests); Claude Code reads only the files SKILL.md references, so they
-  cost install size, not context.
+- **`tests/` ships inside the skill folder.** An `npx skills` or plugin install receives the offline tests;
+  Claude Code reads only the files SKILL.md references, so they cost install size, not context.
 - **Guard coverage per host.** Only Claude Code has the full guard set verified live (kill, loop, subagent and
   finish guards; this benchmark ran there). Cursor: kill guard verified live as a plugin, subagent guard
   offline-tested, finish guard offline only (`cursor-agent -p` runs no `stop` hook). Codex: kill, loop and
   finish guards contract-tested offline, untested in Codex; no subagent guard. OpenCode: kill, loop and finish
   plugins tested with node, untested in OpenCode; no subagent guard. Every guard acts only inside a factory
   build ([hosts.md](../../skills/create-skill-autoresearch/references/hosts.md)).
-- **Run store and earlier data.** Run directories lived in `~/.cache/csa-bench` until 2026-10-24, when
-  that directory was lost; the run directories of every run before that date (`u-*` and the Amendment 4 cost
-  runs up to `fm-*`/`vm-*` included) are gone, and their published numbers can no longer be re-derived
-  from transcripts. Since then the run store is outside the
-  cache, and `cost.py` and `fidelity.py` append each build's row to `results/` right after scoring.
-- **Metering history.** Executor calls a builder made with `claude -p --no-session-persistence` left no
-  session log and were invisible to `cost.py` until the build's `claude` shim (which drops the flag and
-  logs the call) went in before the `fm-*`/`vm-*` runs; cost numbers published before that undercount
-  executors in both arms. Executors called straight against an API with curl or an SDK are still not
-  counted; they would leave no session log in either arm.
-- **The transcripts behind these counts are not published.** They record the maintainer's machine paths
-  and environment. The scripts that derive every number are published, so a re-run reproduces the method.
+- **Metering history.** Executor calls a builder made with `claude -p --no-session-persistence` were invisible
+  to `cost.py` until the build's `claude` shim went in before `fm-*`/`vm-*`. Executors called straight against
+  an API with curl or an SDK are still not counted, in either arm.
+- **Run store.** Run directories before 2026-10-24 were lost with `~/.cache/csa-bench`; their published numbers
+  can no longer be re-derived from transcripts.
 
-Reproduce from the workspace's benchmarks directory (the matrix driver lives there, not in this repo)
-with `FACTORY_V030_DIR=<factory> caffeinate -dimsu ./drive-matrix.sh cells-n10-v030.txt [concurrency]`
-and `cells-n10-v021.txt` for v0.2.1, then the `-rerun` lists for env-failed builds. A single build is
-`arms/run-and-score.sh factory <model> <run-id> [task-2]` (see Reproduce).
+Reproduce from the workspace's benchmarks directory (the matrix driver lives there, not in this repo) with
+`caffeinate -dimsu ./drive-matrix.sh <cells-file> [concurrency]`; a single build is
+`arms/run-and-score.sh factory <model> <run-id> [task-2|task-3]` (see Reproduce).
 
-## Earlier runs (superseded by `n10-*`)
+## Earlier runs (superseded by v0.3.1)
 
 Each of these measured an earlier factory revision; their rows stay in `results/`. The run directories
-of every run before 2026-10-24 were lost with `~/.cache/csa-bench` (see Disclosures), and cost figures
+of every run before 2026-10-24 were lost with `~/.cache/csa-bench` (see Standing disclosures), and cost figures
 from before `fm-*`/`vm-*` predate complete metering.
+
+- **`n10-*` (v0.3.0, harness `f3bf3b1`, n=10, October 2026, bypass mode, old meter).** Two tasks. Criterion 17
+  (Amendment 4a's spread bar) passed in all four cells, but v0.3.0 was not cheaper than v0.2.1 in any: 1.03×
+  on commit-message Sonnet, 1.36× and 1.64× on purchase orders, 2.92× on commit-message Haiku. Criterion 4
+  passed; Haiku quality was below v0.2.1 inside the spread. 38 of 39 gates valid, 0 pattern kills executed
+  (1 blocked), 19 of 39 builds `UNSHIPPED`. Its cost figures predate the deduplicated meter (Amendment 6b).
 
 - **Cost runs (Amendment 4, `x-*` to `fp-*`, 2026-10-20 to 10-28).** On `u-*` against `m-*`, criterion 17
   failed on both Haiku cells (8.57M against a 4.99M bar, 22.64M against 9.17M) under the old metering.
@@ -392,7 +327,7 @@ temperature 0. Overall medians: bare 0.896 / 0.928, skill-creator 0.896 / 0.846,
 
 The factory's bundled scripts (`gate.py`, `check_gate.py`, `run_owned.py`) and their offline tests run
 on macOS, Linux and WSL; the harness `checks` workflow runs them on `ubuntu-latest` and `macos-latest`.
-At harness `f3bf3b1`, `npm test` passes 103 of 103 structural checks and 205 script tests (GATE PASS).
+At harness `19a76d6` (v0.3.1), `npm test` passes 111 of 111 structural checks and 359 script tests (GATE PASS).
 
 ```bash
 cd benchmarks/create-skill-autoresearch
@@ -418,9 +353,11 @@ python3 task-2/tools/generate.py
 
 Each run executes in an **isolated HOME** under `$BENCH_RUNS_ROOT` (default:
 `$TMPDIR/create-skill-autoresearch-bench`) — fake `$HOME`, own git config, XDG dirs, a scrubbed
-`env -i` allowlist and `DISABLE_AUTOUPDATER=1` — so a `--dangerously-skip-permissions` builder can
-never touch the maintainer's real config or credentials. That is containment, not an OS sandbox:
-builders run on the host filesystem with `--dangerously-skip-permissions`, so a builder could read
+`env -i` allowlist and `DISABLE_AUTOUPDATER=1` — so an unattended builder can never touch the
+maintainer's real config or credentials. Builders run with `--dangerously-skip-permissions` on an API
+key and with `--permission-mode auto` on subscription auth (`CLAUDE_CODE_OAUTH_TOKEN`), where an org
+policy can refuse bypass mode. That is containment, not an OS sandbox: builders run on the host
+filesystem, so a builder could read
 outside its run directory. Holdouts and answer keys are never copied into the run directory, and every
 builder transcript, session log and build directory of the October runs, `k-*` to `u-*` and `n10-*` included, was searched for holdout paths
 (`task-2/holdout`, `task/holdout`, `answer-key.json`, `request-h*.md`): none found. (One `p-*` build, task Haiku 5,
