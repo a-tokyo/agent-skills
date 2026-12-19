@@ -44,6 +44,14 @@ class TrainingCasesTest(unittest.TestCase):
         split = 'training: ["input/request, urgent.md", input/b.md, \'input/c, d.md\']\nvalidation: [input/e.md]\n'
         self.assertEqual(self.cases(split), ["input/request, urgent.md", "input/b.md", "input/c, d.md"])
 
+    def test_both_forms_decode_yaml_quoting_alike(self) -> None:
+        names = ["input/customer's brief.md", 'input/say "hi".md', "input/a, #1.md"]
+        flow = "training: ['input/customer''s brief.md', \"input/say \\\"hi\\\".md\", 'input/a, #1.md']  # three\n"
+        block = ("training:\n  - 'input/customer''s brief.md'\n  - \"input/say \\\"hi\\\".md\"\n"
+                 "  - 'input/a, #1.md'  # three\nvalidation: [input/v.md]\n")
+        self.assertEqual(self.cases(flow + "validation: [input/v.md]\n"), names)
+        self.assertEqual(self.cases(block), names)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -825,6 +825,16 @@ class GateManualTest(TempWorkspace):
         self.write_adapter(SCORING_ADAPTER.replace("SCORE=0.4", "SCORE=0.0"))
         self.assert_stale("work/evaluation/run-case.sh")
 
+    def test_adapter_losing_its_executable_bit_after_the_gate_is_stale(self) -> None:
+        """Same bytes, chmod -x: the gate could no longer run it, so the record no longer vouches for it."""
+        self.manual_gate()
+        adapter = self.ws / "work" / "evaluation" / "run-case.sh"
+        key = gate_common.baseline_key(self.ws, "input-01", "m", "single-call")
+        adapter.chmod(0o644)
+        self.assert_stale("work/evaluation/run-case.sh")
+        self.assertNotEqual(gate_common.baseline_key(self.ws, "input-01", "m", "single-call"), key,
+                            "the without-arm cache misses too")
+
     def test_scorer_edit_after_the_gate_is_stale(self) -> None:
         self.manual_gate()
         (self.ws / "work" / "evaluation" / "score.py").write_text("print('SCORE=0')\n")

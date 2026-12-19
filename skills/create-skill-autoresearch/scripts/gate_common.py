@@ -423,6 +423,17 @@ def file_sha256(path: Path) -> str | None:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
+def run_case_sha256(workspace: Path) -> str | None:
+    """run-case.sh's identity: its content and executable bit, hashed as hash_entry does, so a chmod -x after the
+    gate makes it stale. None when it is missing."""
+    path = workspace / RUN_CASE
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    hash_entry(digest, RUN_CASE.as_posix(), bool(path.stat().st_mode & 0o100), path.read_bytes())
+    return digest.hexdigest()
+
+
 def inputs_sha256(workspace: Path) -> dict[str, str]:
     """sha256 of every file a gate case can resolve to: input/ and work/evaluation/ (scorers, rubrics, fixtures,
     golden files, the wrapper plugin), less what _NOT_INPUTS and _GENERATED_DIRS name and *.prev.json, *.tmp."""
@@ -441,7 +452,7 @@ def baseline_key(workspace: Path, case: str, model: str, executor: str, inputs: 
     """sha256 of everything a manual without-skill run depends on: the case, the pinned model and executor,
     run-case.sh, the case's suite directory and every gate input. Not the skill: the bare arm never reads it."""
     canonical = {"case": case, "model": model, "executor": executor,
-                 "run_case": file_sha256(workspace / RUN_CASE),
+                 "run_case": run_case_sha256(workspace),
                  "suite": tree_sha256(workspace / PLUGIN_DIR / "evals" / case),
                  "inputs": inputs_sha256(workspace) if inputs is None else inputs}
     return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()

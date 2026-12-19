@@ -48,7 +48,7 @@ import run_owned  # noqa: E402
 from gate_common import (  # noqa: E402
     BASELINE_CACHE, DATA_SPLIT, GATE_RECORD, MANUAL_ARTIFACT, PLUGIN_ARTIFACT, PLUGIN_DIR, REQUIRED_RUNS, RUN_CASE,
     GateError, baseline_key, baseline_path, cases_sha256, check_skill_name, file_sha256, inputs_sha256,
-    model_invoked, now, omitted_gold, read_baseline, read_data_split, read_json, resolve_skill,
+    model_invoked, now, omitted_gold, read_baseline, read_data_split, read_json, resolve_skill, run_case_sha256,
     log_attempt, profile, required_runs, skill_sha256, split_sha256, utf8_stdio, write_gate_cases, write_json,
 )
 
@@ -372,7 +372,7 @@ def _input_hashes(ws: Path, skill: str, cases: list[str]) -> dict:
     """What the gate binds its run to, taken at the start and compared again at the end."""
     return {"skill_sha256": skill_sha256(ws, skill), "cases_sha256": cases_sha256(ws, cases),
             "split_sha256": split_sha256(read_data_split(ws / DATA_SPLIT)),
-            "run_case_sha256": file_sha256(ws / RUN_CASE), "inputs_sha256": inputs_sha256(ws)}
+            "run_case_sha256": run_case_sha256(ws), "inputs_sha256": inputs_sha256(ws)}
 
 
 def run_gate(ws: Path, args: argparse.Namespace) -> int:

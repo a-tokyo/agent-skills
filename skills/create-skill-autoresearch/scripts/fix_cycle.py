@@ -30,7 +30,7 @@ from pathlib import Path, PurePosixPath
 
 import panel
 from gate_common import (
-    DATA_SPLIT, RUN_CASE, GateError, cases_sha256, file_sha256, hash_entry, inputs_sha256, log_attempt, now, read_data_split,
+    DATA_SPLIT, GateError, cases_sha256, hash_entry, inputs_sha256, log_attempt, now, read_data_split, run_case_sha256,
     read_json, skill_sha256, split_sha256, write_json, write_text,
 )
 
@@ -149,7 +149,7 @@ def _inputs(workspace: Path) -> dict:
     except GateError:
         return {"inputs": inputs_sha256(workspace), "split": None}
     return {"inputs": inputs_sha256(workspace), "cases": cases_sha256(workspace, split.plugin_eval or []),
-            "split": split_sha256(split), "run_case": file_sha256(workspace / RUN_CASE)}
+            "split": split_sha256(split), "run_case": run_case_sha256(workspace)}
 
 
 # Offer and open ---------------------------------------------------------------------------------------------------

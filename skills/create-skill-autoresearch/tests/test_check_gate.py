@@ -346,7 +346,7 @@ class CheckGateTest(TempWorkspace):
             record |= {"skill_sha256": gate_common.skill_sha256(self.ws, "demo"),
                        "cases_sha256": gate_common.cases_sha256(self.ws, cases),
                        "split_sha256": gate_common.split_sha256(gate_common.read_data_split(evaluation / "data-split.yaml")),
-                       "run_case_sha256": gate_common.file_sha256(evaluation / "run-case.sh"),
+                       "run_case_sha256": gate_common.run_case_sha256(self.ws),
                        "inputs_sha256": gate_common.inputs_sha256(self.ws),
                        "artifact_sha256": gate_common.file_sha256(evaluation / "uplift.json")}
         (self.ws / "work" / "evaluation" / "gate.json").write_text(json.dumps(record))

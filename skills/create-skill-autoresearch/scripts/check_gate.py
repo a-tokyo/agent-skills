@@ -60,7 +60,7 @@ from gate_common import (  # noqa: E402
     BASELINE_KEY, DATA_SPLIT, GATE_ATTEMPTS, GATE_RECORD, MANUAL_ARTIFACT, PLUGIN_ARTIFACT, RUN_CASE,
     GateError, baseline_key, baseline_path, cases_sha256, check_skill_name, file_sha256, inputs_sha256, is_number,
     PROFILES, json_lines, profile, required_runs, read_attempts, read_baseline, read_data_split, read_json, resolve_skill,
-    set_profile, skill_sha256, split_sha256, utf8_stdio,
+    run_case_sha256, set_profile, skill_sha256, split_sha256, utf8_stdio,
 )
 
 BENCHMARK = Path("BENCHMARK.md")
@@ -155,7 +155,7 @@ def _gate_record(workspace: Path, skill: str | None, split, expect_sha: str | No
         raise Invalid("stale_cases", "gate cases changed since the gate; re-run 5.0 (data-split.yaml "
                                      "plugin_eval or the suite under plugin/evals/)")
     then, now = record["inputs_sha256"] or {}, inputs_sha256(workspace)
-    changed = ([RUN_CASE.as_posix()] if file_sha256(workspace / RUN_CASE) != record["run_case_sha256"] else []) \
+    changed = ([RUN_CASE.as_posix()] if run_case_sha256(workspace) != record["run_case_sha256"] else []) \
         + ([f"{DATA_SPLIT.as_posix()} (its splits)"] if split_sha256(split) != record["split_sha256"] else []) \
         + sorted(p for p in then.keys() | now.keys() if then.get(p) != now.get(p))
     if changed:

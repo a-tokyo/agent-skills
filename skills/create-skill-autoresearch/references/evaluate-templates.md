@@ -46,21 +46,59 @@ set -euo pipefail
 # (each dimension, then overall_score, the primary metric)
 training_cases() {  # the `training` list, block (`- input/a.md` lines) or flow (`[input/a.md, input/b.md]`)
   python3 - "$1" <<'PY'
-import re, shlex, sys
+import json, sys
+
+def strip(line):  # drop a ` #` comment outside quotes
+    quote = None
+    for i, ch in enumerate(line):
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+            return line[:i].rstrip()
+    return line.rstrip()
+
+def items(flow):  # split a flow list on commas outside quotes: a quoted name may hold a comma
+    out, buf, quote, escaped = [], "", None, False
+    for ch in flow:
+        if escaped:
+            escaped = False
+        elif quote == '"' and ch == "\\":
+            escaped = True
+        elif quote:
+            quote = None if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch == ",":
+            out, buf = out + [buf], ""
+            continue
+        buf += ch
+    return out + [buf]
+
+def scalar(token):  # one YAML scalar, either form: "..." takes JSON-style escapes, '...' turns '' into '
+    token = token.strip()
+    if len(token) >= 2 and token[0] == token[-1] == '"':
+        try:
+            return json.loads(token)
+        except ValueError:
+            return token[1:-1]
+    if len(token) >= 2 and token[0] == token[-1] == "'":
+        return token[1:-1].replace("''", "'")
+    return token
+
 on = False
-for raw in open(sys.argv[1]):
-    line = re.sub(r"\s+#.*", "", raw.rstrip())
+for raw in open(sys.argv[1], encoding="utf-8"):
+    line = strip(raw.rstrip("\n"))
     if line.startswith("training:"):
         flow, on = line[len("training:"):].strip(), True
         if flow.startswith("["):
-            lex = shlex.shlex(flow.strip("[]"), posix=True)  # quote-aware: a quoted name may hold a comma
-            lex.whitespace, lex.whitespace_split, lex.commenters = ",", True, ""
-            print("\n".join(x.strip() for x in lex if x.strip()))
+            print("\n".join(name for name in map(scalar, items(flow[1:-1])) if name))
             break
-    elif on and line[:1] not in ("", " ", "\t", "#"):
+    elif on and line[:1] not in ("", " ", "\t"):
         break
     elif on and line.lstrip().startswith("- "):
-        print(line.lstrip()[2:].strip(" \"'"))
+        print(scalar(line.lstrip()[2:]))
 PY
 }
 
