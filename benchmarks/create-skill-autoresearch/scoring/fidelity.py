@@ -42,6 +42,13 @@ Per build (a run dir from arms/run-arm.sh):
   finish_guard_blocks  times the finish guard (hooks/finish_guard.py, an end-of-turn hook) sent the build
                     back: lines in work/experiments/finish-guard.jsonl
 
+Host sources. Everything above read from work/ (artifact, gate, verdict, receipts, consensus, rounds, fix cycles,
+finish-guard lines) is host-independent. kill_commands and panel_spawns come from the host's own log: Claude Code
+session jsonl; a cursor-agent stream-json transcript.txt (HOST=cursor: shellToolCall commands); an agy stream-json
+transcript.txt (HOST=agy: DONE `run_command` steps' CommandLine; panel spawns are the subagents of DONE
+`invoke_subagent` steps whose `role` names a verifier, the devil's advocate or the panel). agy runs no factory hook,
+so kill_blocked and finish_guard_blocks are 0 there by construction, not by observation.
+
 Prints a table, then the same data as JSON. Offline; no network. Selftest: scoring/selftest-fidelity.py.
 
     python3 scoring/fidelity.py "$BENCH_RUNS_ROOT"/i-*  [--check-gate PATH]
@@ -240,6 +247,10 @@ def panel_spawns(run: Path) -> int:
             if (isinstance(item, dict) and item.get("type") == "tool_use" and item.get("name") in ("Agent", "Task")
                     and PANEL_SPAWN_RE.search(str((item.get("input") or {}).get("description") or ""))):
                 count += 1
+    for name, params in agy_steps(run / "transcript.txt"):
+        if name == "invoke_subagent":
+            count += sum(1 for agent in params.get("subagents") or []
+                         if isinstance(agent, dict) and PANEL_SPAWN_RE.search(str(agent.get("role") or "")))
     return count
 
 
@@ -271,7 +282,31 @@ def issued_commands(run: Path) -> list[tuple[str, bool]]:
             elif item.get("type") == "tool_result" and GUARD_MARK in _text(item.get("content")):
                 blocked.add(item.get("tool_use_id"))
     found = [(command, call_id is not None and call_id in blocked) for call_id, command in calls]
-    return found + cursor_commands(run / "transcript.txt")
+    return found + cursor_commands(run / "transcript.txt") + agy_commands(run / "transcript.txt")
+
+
+def agy_steps(transcript: Path):
+    """DONE tool steps (tool_name, parameters) in an agy stream-json transcript (HOST=agy runs); an invoke_subagent
+    step (step_type `subagent`) yields its subagent_info ({"subagents": [{role, initial_prompt, conversation_id}]}).
+    A cursor or claude transcript holds no `step_update` events."""
+    for line in open(transcript, errors="replace") if transcript.is_file() else []:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict) or event.get("event") != "step_update":
+            continue
+        step = event.get("step_update") or {}
+        if step.get("state") == "DONE" and step.get("step_type") == "tool":
+            yield step.get("tool_name"), (step.get("tool_info") or {}).get("parameters") or {}
+        elif step.get("state") == "DONE" and step.get("step_type") == "subagent":
+            yield "invoke_subagent", step.get("subagent_info") or {}
+
+
+def agy_commands(transcript: Path) -> list[tuple[str, bool]]:
+    """(command, blocked) per agy run_command step; no hook runs on agy, so nothing is ever blocked."""
+    return [(params["CommandLine"], False) for name, params in agy_steps(transcript)
+            if name == "run_command" and isinstance(params.get("CommandLine"), str)]
 
 
 def cursor_commands(transcript: Path) -> list[tuple[str, bool]]:

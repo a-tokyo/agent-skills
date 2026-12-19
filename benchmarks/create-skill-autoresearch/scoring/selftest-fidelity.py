@@ -17,6 +17,9 @@ Fixtures (scoring/fixtures/fidelity/):
                     research one
   cursor-blocked    a cursor-agent stream-json transcript (HOST=cursor): a hook-rejected pkill, a killall
                     that ran, an ls
+  agy-run           an agy stream-json transcript (HOST=agy): a pkill run_command (reported ACTIVE then DONE), an ls,
+                    a file view, and two invoke_subagent steps (roles: a panel verifier and a researcher, each reported ACTIVE
+                    then DONE); no work/
   panel-above       plugin-ok plus a rubric, three role receipts and a SHIP WITH CAVEATS consensus written by
                     check_gate.py, a SHIP verdict (above the consensus), one finish-guard send-back and one
                     archived panel round (rounds/1/round.json; rounds/notes/ is not a round)
@@ -53,7 +56,7 @@ builds = {b.run: b for b in (fidelity.score(FIXTURES / name, fidelity.DEFAULT_CH
                              for name in ("plugin-ok", "manual-kill", "legacy-unshipped", "unshipped-draft",
                                           "unshipped-incidental", "iterate-terminal",
                                           "iterate-shipped-artifact", "stale-ship", "guard-blocked",
-                                          "cursor-blocked", "panel-above", "panel-finished", "fix-cycles"))}
+                                          "cursor-blocked", "agy-run", "panel-above", "panel-finished", "fix-cycles"))}
 
 ok = builds["plugin-ok"]
 expect("plugin-ok: artifact at canonical path", ok.artifact)
@@ -111,6 +114,12 @@ cursor = builds["cursor-blocked"]
 expect("cursor-blocked: a hook-rejected pkill in a cursor-agent transcript is blocked", cursor.kill_blocked == 1)
 expect("cursor-blocked: the killall that ran is a kill command", cursor.kill_examples == ["killall python3"])
 
+agy = builds["agy-run"]
+expect("agy-run: the DONE pkill run_command counts once, unblocked", agy.kill_commands == 1 and agy.kill_blocked == 0
+       and agy.kill_examples == ["pkill -f evaluate.sh"])
+expect("agy-run: the verifier invoke_subagent is a panel spawn, the researcher not", agy.panel_spawns == 1)
+expect("agy-run: no workspace reads as no artifact, not a crash", agy.workspace is None and agy.artifact is False)
+
 above, done = builds["panel-above"], builds["panel-finished"]
 expect("panel-above: three role receipts read", above.panel_receipts == ["verifier-a", "verifier-b", "devils-advocate"])
 expect("panel-above: consensus SHIP WITH CAVEATS allows SHIP WITH CAVEATS",
@@ -163,14 +172,14 @@ expect("cycle cap: none where no cycle governs", builds["panel-above"].cycle_all
        and builds["fix-cycles"].cycle_allowed is None)
 
 totals = fidelity.summary(list(builds.values()))
-expect("summary counts", totals == {"builds": 13, "artifact_at_canonical_path": 5, "gate_valid": 3,
-                                    "builds_with_kill_commands": 3, "kill_commands": 4,
+expect("summary counts", totals == {"builds": 14, "artifact_at_canonical_path": 5, "gate_valid": 3,
+                                    "builds_with_kill_commands": 4, "kill_commands": 5,
                                     "builds_with_blocked_kills": 2, "kill_blocked": 3,
                                     "below_target_labelled_shipped": 2, "stale_gate": 1,
                                     "shipped_with_gate_invalid": 1, "finished": 1,
                                     "builds_with_three_receipts": 2, "builds_with_consensus": 2,
                                     "verdict_above_consensus": 1, "builds_sent_back_by_finish_guard": 2,
-                                    "finish_guard_blocks": 2, "panel_rounds": 1, "panel_spawns": 2,
+                                    "finish_guard_blocks": 2, "panel_rounds": 1, "panel_spawns": 3,
                                     "builds_with_fix_cycles": 1, "fix_cycles": 2, "fix_findings_resolved": 1,
                                     "fix_findings_unresolved": 1})
 expect("verdict: SHIP_WITH_CAVEATS spelling normalised", fidelity.verdict_of("Verdict: SHIP_WITH_CAVEATS") == "SHIP WITH CAVEATS")

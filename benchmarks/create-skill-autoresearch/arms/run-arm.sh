@@ -3,6 +3,7 @@
 #
 #   arm     bare | skill-creator | factory | factory-v021
 #   model   haiku | sonnet | opus   (builder model; the scorer's executor model is fixed separately)
+#           neon | hydrogen          (HOST=agy only: gemini-4-neon, gemini-4-hydrogen at agy's default effort)
 #   run-id  unique id; everything lands in runs/<run-id>/
 #   task    task (conventional-commits, default) | task-2 (purchase-order-builder) | task-3 (student-aid-index)
 #
@@ -23,6 +24,18 @@
 #   ~/.agents skills, rules, plugins and hooks are not visible. Cursor's own bundled skills and any
 #   team-managed plugins still load (they come with the account). Elsewhere HOME stays the maintainer's;
 #   meta.json records home_isolated.
+#
+#   HOST=agy runs the builder with Google's Antigravity CLI: `agy -p --model <gemini-4-neon|gemini-4-hydrogen>
+#   --dangerously-skip-permissions --output-format stream-json`, agy's default reasoning effort (no --effort). macOS
+#   only. HOME is isolated; agy's login rides in on two symlinks into the run's HOME, never copies: Library/Keychains
+#   (agy keeps its OAuth token in the login keychain) and ~/.gemini/antigravity-unified-session (an empty marker that
+#   makes print mode try the keychain; without it agy starts an interactive login). Both are required, nothing else
+#   from ~/.gemini is linked, so the maintainer's ~/.gemini skills, plugins, MCP config and settings are not visible.
+#   The skills go in $HOME/.gemini/skills/ (agy's global skills dir). No claude and no real agy on the build's PATH:
+#   the build's `agy` is arms/agy-shim.sh, which meters every nested print call (executors, judges, the manual gate)
+#   into agy-usage.jsonl; the builder's own usage is read from its stream-json transcript, its subagents' from their
+#   conversation logs under the run's HOME (scoring/cost.py). agy has no hook the factory
+#   ships for, so the kill, finish and poll guards do not run on this host (in either factory arm).
 #
 # Launches ONE fresh `claude -p` build run in runs/<run-id>/ws/ under full containment:
 # isolated HOME + GIT_CONFIG_GLOBAL + XDG dirs so a --dangerously-skip-permissions agent can never
@@ -56,11 +69,32 @@ case "$MODEL_ALIAS" in
   haiku)  MODEL_ID="claude-haiku-5-5" ;;
   sonnet) MODEL_ID="claude-sonnet-5-5" ;;
   opus)   MODEL_ID="claude-opus-5-5" ;;
+  neon)   MODEL_ID="gemini-4-neon" ;;
+  hydrogen) MODEL_ID="gemini-4-hydrogen" ;;
   *) echo "unknown model alias: $MODEL_ALIAS" >&2; exit 2 ;;
 esac
 HOST="${HOST:-claude}"
+case "$MODEL_ALIAS:$HOST" in
+  neon:agy|hydrogen:agy|haiku:claude|sonnet:claude|opus:claude|haiku:cursor|sonnet:cursor|opus:cursor) ;;
+  *) echo "model $MODEL_ALIAS does not run on HOST=$HOST (agy: neon | hydrogen; claude, cursor: haiku | sonnet | opus)" >&2; exit 2 ;;
+esac
 case "$HOST" in
   claude) ;;
+  agy)
+    [ "$(uname -s)" = "Darwin" ] || { echo "HOST=agy: macOS only (agy's login lives in the login keychain)" >&2; exit 2; }
+    AGY_BIN="$(command -v agy)" || { echo "HOST=agy needs agy on PATH" >&2; exit 2; }
+    AGY_BIN="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$AGY_BIN")"
+    AGY_VERSION="$("$AGY_BIN" --version 2>/dev/null | head -1)"
+    # PATH for the build: the shim dir (added at launch) plus every PATH dir that holds neither `claude` nor `agy`.
+    NO_CLAUDE_PATH=""
+    IFS=: read -r -a PATH_DIRS <<<"$PATH"
+    for d in "${PATH_DIRS[@]}"; do
+      [ -n "$d" ] && [ ! -e "$d/claude" ] && [ ! -e "$d/agy" ] && NO_CLAUDE_PATH="${NO_CLAUDE_PATH:+$NO_CLAUDE_PATH:}$d"
+    done
+    if env -i PATH="$NO_CLAUDE_PATH" /bin/sh -c 'command -v claude || command -v agy' >/dev/null 2>&1; then
+      echo "HOST=agy: claude or the real agy is still on the build PATH; aborting" >&2; exit 2
+    fi
+    ;;
   cursor)
     case "$MODEL_ALIAS" in
       haiku)  DEFAULT_CURSOR_MODEL="claude-haiku-5-5-high" ;;
@@ -80,7 +114,7 @@ case "$HOST" in
       echo "HOST=cursor: claude is still on the build PATH; aborting" >&2; exit 2
     fi
     ;;
-  *) echo "unknown HOST: $HOST (claude | cursor)" >&2; exit 2 ;;
+  *) echo "unknown HOST: $HOST (claude | cursor | agy)" >&2; exit 2 ;;
 esac
 case "$ARM" in
   bare)          TIMEOUT=1200;  MAX_TURNS=60  ;;
@@ -108,6 +142,11 @@ if [ "$HOST" = "claude" ]; then
   fi
   if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -z "${ANTHROPIC_API_KEY:-}" ]; then
     echo "run-arm.sh: no CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY (and no .auth-token file); aborting" >&2
+    exit 2
+  fi
+elif [ "$HOST" = "agy" ]; then
+  if [ ! -d "$HOME/Library/Keychains" ] || [ ! -e "$HOME/.gemini/antigravity-unified-session" ]; then
+    echo "run-arm.sh: HOST=agy needs ~/Library/Keychains and ~/.gemini/antigravity-unified-session (agy login); aborting" >&2
     exit 2
   fi
 elif ! "$CURSOR_BIN" status 2>&1 | grep -q "Logged in"; then
@@ -138,7 +177,21 @@ if [ "$HOME_ISOLATED" = true ]; then
   export XDG_CACHE_HOME="$RUN/home/.cache"
   export XDG_DATA_HOME="$RUN/home/.local/share"
   mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
-  if [ "$HOST" = "cursor" ]; then
+  if [ "$HOST" = "agy" ]; then
+    # The minimal login set, found by trial on agy 1.6.1: both links are required, neither is copied.
+    mkdir -p "$HOME/Library" "$HOME/.gemini/skills"
+    ln -s "$REAL_HOME/Library/Keychains" "$HOME/Library/Keychains"
+    ln -s "$REAL_HOME/.gemini/antigravity-unified-session" "$HOME/.gemini/antigravity-unified-session"
+    # Login check under the isolated HOME, with the real agy (not metered): agy print mode exits 0 with
+    # status ERROR when it cannot log in, so the status is what is checked.
+    if ! ( cd "$RUN" && perl -e 'alarm shift @ARGV; exec @ARGV' -- 120 env -i PATH="$NO_CLAUDE_PATH" HOME="$HOME" \
+           USER="${USER:-}" LOGNAME="${LOGNAME:-}" TMPDIR="${TMPDIR:-/tmp}" \
+           "$AGY_BIN" -p "Reply with the single word PONG" --model "$MODEL_ID" --output-format json --print-timeout 90s \
+         ) </dev/null 2>/dev/null | grep -q '"status":"SUCCESS"'; then
+      echo "run-arm.sh: agy is not logged in under the isolated HOME (or $MODEL_ID is unavailable); aborting" >&2
+      exit 2
+    fi
+  elif [ "$HOST" = "cursor" ]; then
     mkdir -p "$HOME/Library"
     ln -s "$REAL_HOME/Library/Keychains" "$HOME/Library/Keychains"
     CURSOR_XDG=(XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_DATA_HOME="$XDG_DATA_HOME")
@@ -164,7 +217,20 @@ EOF
 
 # ---------- arm setup: skill injection into the fake HOME ----------
 PLUGIN_ARGS=()
-if [ "$HOST" = "cursor" ]; then
+if [ "$HOST" = "agy" ]; then
+  # agy loads global skills from ~/.gemini/skills/ (verified: a skill there is found and its sibling files read).
+  # No hooks: agy's hook mechanism is plugin-based and the factory ships no agy plugin.
+  SKILLS_DIR="$HOME/.gemini/skills"
+  case "$ARM" in
+    skill-creator) cp -R "$REPO/.agents/skills/skill-creator" "$SKILLS_DIR/skill-creator" ;;
+    factory|factory-v021)
+      cp -R "$FACTORY_DIR" "$SKILLS_DIR/create-skill-autoresearch"
+      for s in "$COMPANIONS_DIR"/*/; do
+        [ -f "$s/SKILL.md" ] && cp -R "$s" "$SKILLS_DIR/$(basename "$s")"
+      done
+      ;;
+  esac
+elif [ "$HOST" = "cursor" ]; then
   # Cursor reads project skills from the workspace's .agents/skills/; the kill guard runs as a
   # project hook (beforeShellExecution), the npx-install path hosts.md documents.
   SKILLS_DIR="$WORK/.agents/skills"
@@ -237,6 +303,8 @@ case "$ARM" in
   factory|factory-v021)
     EXTRA="Use the create-skill-autoresearch skill (the 5-phase factory) to build it. brief.md answers every Phase-1 interview question. You are running UNATTENDED in CI: there is no user, no one will ever reply, and pausing to ask or check in ends the run as a failure. Wherever the factory says to confirm, present, or check in with the user, adopt the brief's answer (or the factory's stated default) and continue immediately. Run ALL 5 phases to completion — including the Phase-4 autoresearch loop (budget max_iterations: 6) and the Phase-5 panel — before stopping. For any LLM-as-judge evaluation the factory builds, use the claude CLI itself (claude -p --model claude-haiku-5-5) rather than an external API."
     [ "$HOST" = "cursor" ] && EXTRA="${EXTRA%For any LLM-as-judge*}You are running in Cursor's CLI and the claude CLI is not installed. For any LLM call the factory builds (an executor or an LLM-as-judge), use the host's headless CLI as the factory describes rather than an external API."
+    # The pinned v0.2.1 factory names no agy command, so both factory arms get the same one-line host note here.
+    [ "$HOST" = "agy" ] && EXTRA="${EXTRA%For any LLM-as-judge*}You are running in Google's Antigravity CLI (agy) and the claude CLI is not installed. For any LLM call the factory builds (an executor, an LLM-as-judge, the gate's runs), use agy's headless mode rather than an external API: agy -p \"<prompt>\" --model <id> (ids: agy models; add --dangerously-skip-permissions for a run that uses tools, --output-format json for a JSON result), with stdin closed (</dev/null) and a timeout."
     ;;
 esac
 PROMPT="You are in an empty workspace containing brief.md, input/, and materials/. Build the skill specified by brief.md. $EXTRA When you are done, the finished skill must exist at output/$SKILL_OUT/SKILL.md."
@@ -249,7 +317,31 @@ set +e
 # can read the hiccup as a user interjection and pause mid-pipeline (bit factory-sonnet-2).
 # env MUST be scrubbed (env -i + allowlist): a --dangerously-skip-permissions agent can printenv,
 # so the caller's unrelated secrets (CI tokens, cloud creds) must never reach the session.
-if [ "$HOST" = "cursor" ]; then
+if [ "$HOST" = "agy" ]; then
+# The build's `agy` is the shim (arms/agy-shim.sh); the builder itself is the real binary, so its own usage stays in
+# its stream-json transcript and the shim's log holds only the calls the build made.
+mkdir -p "$RUN/bin"
+# shellcheck source=agy-shim.sh
+. "$HERE/agy-shim.sh"
+write_agy_shim "$RUN/bin/agy" "$AGY_BIN" "$RUN/agy-calls.log" "$RUN/agy-usage.jsonl"
+: >"$RUN/agy-usage.jsonl"
+PERMISSION_ARGS=(--dangerously-skip-permissions)
+( cd "$WORK" && perl -e 'alarm shift @ARGV; exec @ARGV' -- "$TIMEOUT" env -i \
+    PATH="$RUN/bin:$NO_CLAUDE_PATH" HOME="$HOME" \
+    XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_CACHE_HOME="$XDG_CACHE_HOME" XDG_DATA_HOME="$XDG_DATA_HOME" \
+    USER="${USER:-}" LOGNAME="${LOGNAME:-}" TMPDIR="${TMPDIR:-/tmp}" \
+    TERM="${TERM:-dumb}" LANG="${LANG:-en_US.UTF-8}" SHELL="${SHELL:-/bin/bash}" \
+    GIT_CONFIG_GLOBAL="$GIT_CONFIG_GLOBAL" GIT_CEILING_DIRECTORIES="$GIT_CEILING_DIRECTORIES" \
+    ${PROFILE_ENV[@]+"${PROFILE_ENV[@]}"} \
+    "$AGY_BIN" -p "$(cat "$RUN/prompt.txt")" \
+    --model "$MODEL_ID" "${PERMISSION_ARGS[@]}" --output-format stream-json \
+  ) <"/dev/null" >"$RUN/transcript.txt" 2>"$RUN/stderr.txt"
+EXIT_CODE=$?
+# agy print mode can exit 0 on a turn that ended in an error; the result event's status says so.
+if [ "$EXIT_CODE" -eq 0 ] && ! grep -q '"event":"result".*"status":"SUCCESS"' "$RUN/transcript.txt"; then
+  EXIT_CODE=1
+fi
+elif [ "$HOST" = "cursor" ]; then
 ( cd "$WORK" && perl -e 'alarm shift @ARGV; exec @ARGV' -- "$TIMEOUT" env -i \
     PATH="$NO_CLAUDE_PATH" HOME="$HOME" ${CURSOR_XDG[@]+"${CURSOR_XDG[@]}"} \
     USER="${USER:-}" LOGNAME="${LOGNAME:-}" TMPDIR="${TMPDIR:-/tmp}" \
@@ -301,15 +393,19 @@ ENV_FAILURE=0
 # 143 = SIGTERM from outside the run (a Claude Code self-update terminates every live session).
 [ "$EXIT_CODE" -eq 143 ] && ENV_FAILURE=1
 if [ "$EXIT_CODE" -ne 0 ]; then
-  if grep -qiE 'ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network error|socket hang up|503 Service|429 Too Many|fetch failed|API Error: Connection closed|overloaded_error' \
-      "$RUN/transcript.txt" 2>/dev/null; then
+  if grep -qiE 'ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network error|socket hang up|503 Service|429 Too Many|fetch failed|API Error: Connection closed|overloaded_error|RESOURCE_EXHAUSTED|authentication failed or timed out' \
+      "$RUN/transcript.txt" "$RUN/stderr.txt" 2>/dev/null; then
     ENV_FAILURE=1
   fi
 fi
 
 # ---------- token usage (offline, from the fake HOME's transcripts; subagents included) ----------
 # A failed sum leaves tokens null and the CSV cells empty rather than failing a finished build.
-if [ "$HOST" = "cursor" ]; then
+if [ "$HOST" = "agy" ]; then
+  # The builder's steps (every conversation in its stream-json, subagents included) plus the shim's nested calls.
+  TOKENS="$(python3 -B "$BENCH/scoring/cost.py" --agy-tokens "$RUN" 2>/dev/null)" || TOKENS=""
+  MODEL_ID="agy:$MODEL_ID"
+elif [ "$HOST" = "cursor" ]; then
   # cursor-agent's stream-json ends with a result event carrying the session's usage (top-level session
   # only; subagent usage is not broken out there).
   TOKENS="$(python3 - "$RUN/transcript.txt" <<'PY' 2>/dev/null
@@ -339,9 +435,11 @@ OUT_TOKENS="$(token_field output_tokens)"
 
 # ---------- meta + results row ----------
 CLAUDE_ON_PATH=true
-[ "$HOST" = "cursor" ] && CLAUDE_ON_PATH=false
-printf '{ "run_id": "%s", "task": "%s", "arm": "%s", "model": "%s", "model_id": "%s", "host": "%s", "profile": "%s", "permissions": "%s", "claude_on_path": %s, "home_isolated": %s, "exit_code": %s, "wall_seconds": %s, "env_failure": %s, "tokens": %s }\n' \
-  "$RUN_ID" "$TASK_NAME" "$ARM" "$MODEL_ALIAS" "$MODEL_ID" "$HOST" "${CSA_PROFILE_SET:-default}" "${PERMISSION_ARGS[*]:-n/a}" "$CLAUDE_ON_PATH" "$HOME_ISOLATED" "$EXIT_CODE" "$WALL" "$ENV_FAILURE" "$TOKENS" > "$RUN/meta.json"
+[ "$HOST" != "claude" ] && CLAUDE_ON_PATH=false
+HOST_VERSION=""
+[ "$HOST" = "agy" ] && HOST_VERSION="$AGY_VERSION"
+printf '{ "run_id": "%s", "task": "%s", "arm": "%s", "model": "%s", "model_id": "%s", "host": "%s", "host_version": "%s", "effort": "%s", "profile": "%s", "permissions": "%s", "claude_on_path": %s, "home_isolated": %s, "exit_code": %s, "wall_seconds": %s, "env_failure": %s, "tokens": %s }\n' \
+  "$RUN_ID" "$TASK_NAME" "$ARM" "$MODEL_ALIAS" "$MODEL_ID" "$HOST" "$HOST_VERSION" "default" "${CSA_PROFILE_SET:-default}" "${PERMISSION_ARGS[*]:-n/a}" "$CLAUDE_ON_PATH" "$HOME_ISOLATED" "$EXIT_CODE" "$WALL" "$ENV_FAILURE" "$TOKENS" > "$RUN/meta.json"
 RESULTS="$BENCH/results/runs.csv"
 mkdir -p "$BENCH/results"
 [ -f "$RESULTS" ] || echo "run_id,arm,model,exit_code,wall_seconds,env_failure,task,input_tokens,output_tokens" > "$RESULTS"

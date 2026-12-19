@@ -26,6 +26,30 @@ with the old meter (results/costs.csv) can be re-derived; with --compare the com
 totals:
     python3 scoring/cost.py runs/r18-* runs/n10-* --recompute --compare r18-=n10-
 
+HOST=agy builds (Gemini via Google's Antigravity CLI; meta.json "host": "agy", or an agy-usage.jsonl in the run dir)
+leave no Claude session logs. Their units are
+
+    units = input + 0.1 * cache_read + 5 * (output + thinking)
+
+over agy's usage fields (input_tokens, cache_read_tokens, output_tokens, thinking_tokens; input_tokens excludes
+the cache reads, which agy reports apart). agy does not say whether thinking_tokens is inside output_tokens, so
+thinking may be counted twice; the formula is the same for every agy build, and comparisons stay inside one
+task x model cell, so a constant over-weight does not move a comparison. The classes come from:
+  builder     the DONE agent_response steps of the builder's own conversation in transcript.txt (agy -p
+              --output-format stream-json; one step per model call, summing exactly to its result event's usage)
+  subagents   the conversations the builder's invoke_subagent steps name (DONE `subagent` steps in the stream:
+              subagent_info.subagents[].conversation_id). agy streams only the builder's own steps, so their usage
+              is read from each one's log under the run's HOME, brain/<id>/.system_generated/logs/transcript.jsonl
+              (one line per model call with input_tokens, cache_read_tokens, output_tokens; checked against a
+              builder conversation, those three match its stream usage exactly). That log records no thinking
+              tokens, so a subagent's thinking is not counted. Steps of any other conversation in the stream count
+              here too. A subagent's own subagents are not followed.
+  executors   every nested `agy -p` the build ran (executors, judges, manual gate runs): agy-usage.jsonl, one usage
+              record per call, written by the build's agy shim (arms/agy-shim.sh)
+  gate_plugin always 0 (no plugin eval on agy; the gate runs in manual mode through the shim)
+--agy-tokens <run-dir> prints the token sums run-arm.sh records for an agy build (input_total = input + cache_read,
+output_tokens = output + thinking, all three classes; agy_<field> holds each raw sum).
+
 Not counted: executor calls made straight to an API with curl or an SDK (they leave no session jsonl).
 They are the same kind of call in every arm, so cell comparisons stay like-for-like; report them apart
 if a factory starts relying on them.
@@ -46,6 +70,8 @@ from pathlib import Path
 
 WEIGHTS = {"input_tokens": 1.0, "cache_creation_input_tokens": 1.25,
            "cache_read_input_tokens": 0.1, "output_tokens": 5.0}
+# Gemini on agy: fresh input 1, cache read 0.1, output and thinking 5 (see the docstring).
+AGY_WEIGHTS = {"input_tokens": 1.0, "cache_read_tokens": 0.1, "output_tokens": 5.0, "thinking_tokens": 5.0}
 # USD per million fresh input tokens, used only to convert plugin-eval's costUsd into units.
 PRICE_PER_MTOK = {"haiku": 1.0, "sonnet": 3.0, "opus": 5.0}
 CLASSES = ("builder", "subagents", "executors", "gate_plugin")
@@ -104,7 +130,130 @@ def gate_plugin_units(run: Path) -> float:
     return cost / price
 
 
+def agy_units(usage: object) -> float:
+    return sum(w * (usage.get(k) or 0) for k, w in AGY_WEIGHTS.items()) if isinstance(usage, dict) else 0.0
+
+
+def is_agy(run: Path) -> bool:
+    if (run / "agy-usage.jsonl").is_file():
+        return True
+    try:
+        return json.loads((run / "meta.json").read_text()).get("host") == "agy"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def agy_stream_steps(transcript: Path) -> tuple[str | None, dict[str, list[dict]]]:
+    """(the builder's conversation id, usage per DONE agent_response step by conversation) from an agy stream-json
+    transcript. A step reported DONE twice counts once (keyed by conversation and step_index). With no step usage at
+    all, the result event's usage stands in for the builder's conversation."""
+    main, steps, result = None, {}, None
+    for line in open(transcript, errors="replace") if transcript.is_file() else []:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("event") == "init":
+            main = main or event.get("conversation_id")
+        elif event.get("event") == "result" and isinstance(event.get("result"), dict):
+            result = event["result"]
+        elif event.get("event") == "step_update":
+            step = event.get("step_update") or {}
+            if (step.get("state") == "DONE" and step.get("step_type") == "agent_response"
+                    and isinstance(step.get("usage"), dict)):
+                conv = step.get("conversation_id") or ""
+                main = main or conv
+                steps.setdefault(conv, {})[step.get("step_index", len(steps.get(conv, {})))] = step["usage"]
+    if not steps and result and isinstance(result.get("usage"), dict):
+        main = main or result.get("conversation_id") or ""
+        steps[main] = {0: result["usage"]}
+    return main, {conv: list(by_index.values()) for conv, by_index in steps.items()}
+
+
+def agy_subagent_ids(transcript: Path) -> list[str]:
+    """Conversation ids of the subagents the builder invoked (DONE `subagent` steps), in order, once each."""
+    ids: list[str] = []
+    for line in open(transcript, errors="replace") if transcript.is_file() else []:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        step = event.get("step_update") if isinstance(event, dict) and event.get("event") == "step_update" else None
+        if not isinstance(step, dict) or step.get("state") != "DONE" or step.get("step_type") != "subagent":
+            continue
+        for agent in (step.get("subagent_info") or {}).get("subagents") or []:
+            conv = agent.get("conversation_id") if isinstance(agent, dict) else None
+            if isinstance(conv, str) and conv and conv not in ids:
+                ids.append(conv)
+    return ids
+
+
+def agy_brain_usages(run: Path, conv: str) -> list[dict]:
+    """Per-call usage from one agy conversation's log under the run's HOME (no thinking tokens recorded there)."""
+    if "/" in conv or conv.startswith("."):
+        return []
+    path = run / "home" / ".gemini" / "antigravity-cli" / "brain" / conv / ".system_generated" / "logs" / "transcript.jsonl"
+    out = []
+    for line in open(path, errors="replace") if path.is_file() else []:
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(entry, dict) and any(k in entry for k in ("input_tokens", "cache_read_tokens", "output_tokens")):
+            out.append({k: entry.get(k) or 0 for k in ("input_tokens", "cache_read_tokens", "output_tokens")})
+    return out
+
+
+def agy_executor_usages(run: Path) -> list[dict]:
+    path = run / "agy-usage.jsonl"
+    out = []
+    for line in path.read_text(errors="replace").splitlines() if path.is_file() else []:
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(record, dict) and isinstance(record.get("usage"), dict):
+            out.append(record["usage"])
+    return out
+
+
+def agy_build_cost(run: Path) -> dict:
+    out = {c: 0.0 for c in CLASSES} | {"calls": 0, "sessions": 0}
+    main, steps = agy_stream_steps(run / "transcript.txt")
+    for conv in agy_subagent_ids(run / "transcript.txt"):
+        if conv not in steps:
+            steps[conv] = agy_brain_usages(run, conv)
+    for conv, usages in steps.items():
+        out["builder" if conv == main else "subagents"] += sum(agy_units(u) for u in usages)
+        out["calls"] += len(usages)
+        out["sessions"] += 1
+    executors = agy_executor_usages(run)
+    out["executors"] = sum(agy_units(u) for u in executors)
+    out["calls"] += len(executors)
+    out["sessions"] += len(executors)
+    out["gate_plugin"] = gate_plugin_units(run)
+    out["total"] = sum(out[c] for c in CLASSES)
+    return out
+
+
+def agy_tokens(run: Path) -> dict:
+    _, steps = agy_stream_steps(run / "transcript.txt")
+    usages = [u for group in steps.values() for u in group]
+    usages += [u for conv in agy_subagent_ids(run / "transcript.txt") if conv not in steps
+               for u in agy_brain_usages(run, conv)]
+    usages += agy_executor_usages(run)
+    total = {k: sum(int(u.get(k) or 0) for u in usages) for k in AGY_WEIGHTS}
+    return {"input_total": total["input_tokens"] + total["cache_read_tokens"],
+            "output_tokens": total["output_tokens"] + total["thinking_tokens"],
+            **{f"agy_{k}": v for k, v in total.items()}, "api_calls": len(usages),
+            "source": "agy-stream+shim"}
+
+
 def build_cost(run: Path, dedupe: bool = True) -> dict:
+    if is_agy(run):
+        return agy_build_cost(run)
     out = {c: 0.0 for c in CLASSES} | {"calls": 0, "sessions": 0}
     projects = run / "home" / ".claude" / "projects"
     if projects.is_dir():
@@ -125,7 +274,7 @@ def build_cost(run: Path, dedupe: bool = True) -> dict:
 
 def _cell(run_id: str) -> tuple[str, str, str] | None:
     """(prefix, task, model) from ids such as u-t2-factory-v030-haiku-3 or m-t1-bare-sonnet-2."""
-    m = re.match(r"^([a-z][a-z0-9]*-)(t\d)-(.+)-(sonnet|haiku|opus)-\d+(?:-retry)?$", run_id)
+    m = re.match(r"^([a-z][a-z0-9]*-)(t\d)-(.+)-(sonnet|haiku|opus|neon|hydrogen)-\d+(?:-retry)?$", run_id)
     return (m.group(1), m.group(2) + "|" + m.group(3), m.group(4)) if m else None
 
 
@@ -154,6 +303,13 @@ def compare(results: dict[str, dict], a: str, b: str, arm_map: dict[str, str]) -
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--agy-tokens"]:
+        if len(argv) != 2:
+            print("usage: cost.py --agy-tokens <run-dir>", file=sys.stderr)
+            return 2
+        print(json.dumps(agy_tokens(Path(argv[1])), separators=(",", ":")))  # run-arm.sh's sed expects no spaces
+        return 0
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("runs", nargs="+", type=Path)
     parser.add_argument("--compare", help="PREFIX_A=PREFIX_B, e.g. u-=m-")

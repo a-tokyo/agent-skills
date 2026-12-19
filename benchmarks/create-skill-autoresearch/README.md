@@ -120,6 +120,66 @@ skill's `SKILL.md` there) and `~/.cursor` skills and rules were visible to it. I
 `cursor-agent` command to use as executor and judge; the arm's prompt now says only to use the host's
 headless CLI as the factory describes, so `references/hosts.md` has to carry that.
 
+### Gemini host (`HOST=agy`)
+
+`HOST=agy arms/run-and-score.sh <factory|factory-v021> <neon|hydrogen> <run-id> [task]` runs the build under
+Google's Antigravity CLI: `agy -p --model gemini-4-neon|gemini-4-hydrogen --dangerously-skip-permissions
+--output-format stream-json`, at agy's default reasoning effort (no `--effort`; `meta.json` records `effort:
+default`, `host_version` and the permission flag). macOS only.
+
+- **Auth.** HOME is isolated. agy keeps its OAuth token in the macOS login keychain, and print mode only tries
+  the keychain when `~/.gemini/antigravity-unified-session` (an empty marker file) exists; otherwise it starts an
+  interactive browser login and times out after 60 s. So the run's HOME gets exactly two symlinks, never copies:
+  `Library/Keychains` and `.gemini/antigravity-unified-session`. Both are required (found by trial on agy 1.6.1;
+  `oauth_creds.json` and `google_accounts.json` are not used). Nothing else from `~/.gemini` is linked, so the
+  maintainer's agy skills, plugins, MCP servers and settings are out of reach. Before the build, a one-word prompt
+  under the isolated HOME checks the login (not metered). agy exits 0 with `"status":"ERROR"` when it cannot log
+  in, so that check reads the status, and a build whose final `result` event is not `SUCCESS` is recorded as exit 1.
+- **Skills.** The factory and its companions go in `$HOME/.gemini/skills/`, agy's global skills directory. The
+  v0.2.1 arm gets the pinned v0.2.1 factory and companions, as on Claude. The factory ships no agy hook, so the
+  kill, poll and finish guards do not run on this host in either factory arm; `fidelity.py` reports
+  `kill_blocked` and `finish_guard_blocks` as 0 by construction.
+- **Executors and judges.** The build's PATH holds neither `claude` nor the real `agy` (checked before the run).
+  Its `agy` is [`arms/agy-shim.sh`](arms/agy-shim.sh): every nested `agy -p` the build starts (the factory's
+  executors, judges and manual-gate runs, the builder's `evaluate.sh` / `run-case.sh`) runs the real agy with
+  `--output-format json` and appends the call's usage to `agy-usage.jsonl`. The caller sees exactly what agy would
+  have printed: `response` for a text caller, agy's JSON or stream-json for callers that asked for it, agy's stderr
+  and exit code. Offline check: `bash arms/selftest-agy-shim.sh`. With no `claude`, `gate.py` picks the manual
+  protocol (`$CLAUDECODE` is unset). The pinned v0.2.1 factory names no agy command, so the factory prompt names
+  it for both arms: `agy -p "<prompt>" --model <id>`, plus `--dangerously-skip-permissions` for a run that uses
+  tools.
+- **Meter.** `scoring/cost.py` reads agy runs from three places: the builder's stream-json transcript (its DONE
+  `agent_response` steps are the builder class); the shim's log (executors); and the subagents' own logs. agy
+  streams only the builder's steps, so each subagent the builder starts (`invoke_subagent`; the stream names its
+  conversation) is read from `brain/<id>/.system_generated/logs/transcript.jsonl` under the run's HOME. That log
+  matches the stream exactly on input, cache-read and output tokens (checked on a builder conversation) but
+  records no thinking tokens, so subagent thinking is not counted. Units are `input + 0.1 * cache_read + 5 * (output + thinking)`. agy reports
+  cache reads apart from `input_tokens`. It does not say whether `thinking_tokens` is inside `output_tokens`, so
+  thinking may be weighted twice. Comparisons stay inside one task x model cell, so only consistency across the
+  two arms matters, and both arms use the same formula. `runs.csv` gets `input + cache_read` and
+  `output + thinking` over all three classes. Selftest: `scoring/selftest-cost.py`.
+- **Scoring stays on Claude.** The holdout grader (`scoring/score*.mjs`) runs on the maintainer's machine with
+  Claude Haiku as its executor, as for every other arm and host, so a Gemini build is graded by exactly the
+  grader a Claude build is. `run-and-score.sh` still needs the Claude executor credential.
+- **Fidelity.** Gate, verdict, receipts, consensus, rounds and fix cycles come from the build's `work/` and
+  `BENCHMARK.md`, the same as on any host. Kill commands and panel spawns come from agy's stream-json
+  (`run_command` steps, and the `role` of each `invoke_subagent` subagent), not from Claude session logs.
+- **Executor model.** The prompt names the command, not a model, so each builder picks its own executor and
+  judge models from `agy models`. The smokes picked Gemini 3.8 Flash for executors and the gate, and Carbon or
+  Argon for judges. That executor spend is part of the build's cost, and it varies with the builder's choice.
+
+Smoke builds (task, 2026-12-19, agy 1.6.1, Gemini Neon at the default effort, factory v0.3.1 at agent-skills
+`skills/` and the pinned v0.2.1). One build per arm is a smoke test, not a result.
+
+| run | overall (compl / craft / exec) | wall | cost units (builder / subagents / executors) | gate | verdict |
+|---|---|---|---|---|---|
+| `smoke-agy-t1-factory-v030-neon-1` | **0.950** (1.000 / 1.000 / 0.917) | 1586 s | 4.46M (0.93 / 0.45 / 3.08), 194 calls | valid, manual, `uplift.json` 6 gold cases, mean Δ +0.231 (`input-05` Δ <= 0), executor `gemini-3.8-flash-medium` | SHIP WITH CAVEATS = consensus; 3 role receipts; `--finish` passes |
+| `smoke-agy-t1-factory-v021-neon-1` | **0.921** (1.000 / 1.000 / 0.869) | 1485 s | 3.33M (0.82 / 0.32 / 2.18), 158 calls | no artifact the v0.3.1 validator reads (as for all 60 Claude `v21a-*` builds) | SHIP WITH CAVEATS |
+
+Both builds: exit 0, `claude_on_path: false`, 0 pattern kills, 3 panel subagents, no failed nested agy call
+(104 and 83). Their `results/costs.csv` rows were written before the subagent logs were metered, so they show
+0 subagent units; the table has the current meter's figures.
+
 ## Scoring — deterministic, arm-independent, fixed before any run
 
 - **task** — [`scoring/score.mjs`](scoring/score.mjs): a fixed executor (Haiku 5.5, thinking off)
@@ -334,6 +394,7 @@ cd benchmarks/create-skill-autoresearch
 node scoring/selftest.mjs && node scoring/selftest-task2.mjs   # offline: prove the probes discriminate
 python3 scoring/selftest-fidelity.py                           # offline: prove the fidelity probes discriminate
 python3 scoring/selftest-cost.py                               # offline: prove the cost meter counts each call once
+bash arms/selftest-agy-shim.sh                                 # offline: the agy shim meters without changing output
 export ANTHROPIC_API_KEY=...                                   # or CLAUDE_CODE_OAUTH_TOKEN (claude setup-token)
 
 # one build + its score; task = conventional-commits, task-2 = purchase-order-builder
@@ -346,6 +407,9 @@ arms/run-and-score.sh factory sonnet factory-t2-1 task-2
 # autoresearch, premortem and handoff only
 FACTORY_DIR=/path/to/v0.2.1/create-skill-autoresearch COMPANIONS_DIR=/path/to/v0.2.1-companions \
   arms/run-and-score.sh factory-v021 haiku v021-t2-1 task-2
+
+# the Gemini host (macOS, agy logged in; the score still needs the Claude credential above)
+HOST=agy arms/run-and-score.sh factory neon g-t1-factory-v030-neon-1 task
 
 # regenerate task-2 data and its answer key (deterministic)
 python3 task-2/tools/generate.py
