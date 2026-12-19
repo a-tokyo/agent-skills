@@ -65,6 +65,11 @@ ALLOWED = [
     "pgrep -f gate > /tmp/p; cat /tmp/p",
     "pgrep -f gate 2>/dev/null; ps -p 4242 2>&1; kill 4242",
     "kill -n 9 4242",
+    # Windows PID kills of an owned PID stay allowed, as POSIX ones do.
+    "taskkill.exe /PID 4242 /F",
+    "tasklist.exe | head; taskkill.exe /PID 4242 /T /F",
+    "powershell.exe -c 'Stop-Process -Id 4242 -Force'",
+    "tasklist.exe /FI \"PID eq 4242\"",
 ]
 
 # Round 5: taint lost across renames, copies and redirects. A lister and a kill in one call are blocked unless
@@ -119,6 +124,21 @@ BLOCKED = [
     "ps aux | grep eval | awk '{print $2}' >> pids.txt\nxargs kill < pids.txt",
     "pgrep -f gate | tee /tmp/p; cat /tmp/p | xargs kill",
     "pgrep -f gate > /tmp/p; pids=$(cat /tmp/p); kill $pids",
+    # Windows name kills from WSL (round-5 review L1): taskkill by image name or filter, PowerShell by -Name
+    # or a process listing piped to Stop-Process.
+    "taskkill.exe /IM python.exe /F",
+    "taskkill /im node.exe",
+    "/mnt/c/Windows/System32/taskkill.exe /F /IM python.exe",
+    'taskkill.exe /FI "IMAGENAME eq python.exe" /F',
+    "cmd.exe /c taskkill /IM python.exe /T /F",
+    'powershell.exe -Command "Stop-Process -Name python -Force"',
+    "pwsh -c 'stop-process -n node'",
+    "powershell.exe -c 'spps -ProcessName python'",
+    "powershell.exe -c 'kill -Name python'",
+    "powershell.exe -c 'Get-Process python | Stop-Process -Force'",
+    "pwsh -c 'gps node | kill'",
+    "powershell.exe -c 'Get-CimInstance Win32_Process | Where-Object CommandLine -match gate | Stop-Process'",
+    "tasklist.exe | grep python; taskkill.exe /PID $PID /F",
 ]
 
 QUOTING_AND_WHITESPACE = [

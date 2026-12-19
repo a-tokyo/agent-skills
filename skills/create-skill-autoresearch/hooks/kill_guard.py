@@ -53,14 +53,20 @@ if os.name == "nt":  # the host gets its "allow" answer, so no shell call or tur
 MESSAGE = ("Blocked by create-skill-autoresearch's kill guard. Use scripts/run_owned.py stop <name>; "
            "pattern kills hit unrelated processes. To stop one known process, kill its PID "
            "(kill <pid>) in a call that lists no processes.")
-NAME_KILLS = [re.compile(r"\b(?:pkill|killall)\b"), re.compile(r"\bfuser\b.*\s(?:-\w*k|--kill\b)")]
-LISTER = re.compile(r"\b(?:pgrep|pidof|lsof|ps)\b")
-# `kill` as a command word: not `kill-guard` or `kill_guard` (this hook's own files).
-KILLER = re.compile(r"(?<![\w-])kill(?![\w-])")
+# Windows name kills too, reachable from WSL: taskkill(.exe) /IM or /FI, PowerShell Stop-Process (spps) or its
+# `kill` alias by -Name (PowerShell takes any unambiguous prefix of a parameter, so `-N`, `-Na` ...).
+NAME_KILLS = [re.compile(r"\b(?:pkill|killall)\b"), re.compile(r"\bfuser\b.*\s(?:-\w*k|--kill\b)"),
+              re.compile(r"(?i)(?<![\w-])taskkill(?:\.exe)?(?![\w-]).*\s[/-](?:im|fi)\b"),
+              re.compile(r"(?i)(?<![\w-])(?:stop-process|spps)(?![\w-]).*\s-(?:n\w*|processname)\b"),
+              re.compile(r"(?i)(?<![\w-])kill(?![\w-]).*\s-(?:na\w*|processname)\b")]
+LISTER = re.compile(r"\b(?:pgrep|pidof|lsof|ps)\b"
+                    r"|(?i:\b(?:get-process|gps|tasklist(?:\.exe)?|get-ciminstance|get-wmiobject|gwmi)\b)")
+# `kill` as a command word: not `kill-guard` or `kill_guard` (this hook's own files); Windows' kills too.
+KILLER = re.compile(r"(?<![\w-])(?:kill|(?i:taskkill(?:\.exe)?|stop-process|spps))(?![\w-])")
 KEPT = re.compile(r"\$\(|[<>]\(|`|>(?!&\d|\s*/dev/null\b)|\btee\b|\$\w+\s*=")
 WRAPPERS = re.compile(r"^(?:(?:sudo|command|builtin|exec)\s+)*")
-KILL_WORD = re.compile(r"(?:\S*/)?kill")
-LITERAL_ARG = re.compile(r"-?\d+(?:,\d+)*|%[\w%+-]*|--|-[A-Za-z]+\d*|[A-Z]+\d*")
+KILL_WORD = re.compile(r"(?:\S*/)?(?:kill|(?i:taskkill(?:\.exe)?|stop-process|spps))")
+LITERAL_ARG = re.compile(r"-?\d+(?:,\d+)*|%[\w%+-]*|--|-[A-Za-z]+\d*|[A-Z]+\d*|/[A-Za-z]+")
 CURSOR_EVENT = "beforeShellExecution"
 ALLOW = {"permission": "allow"}
 SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")

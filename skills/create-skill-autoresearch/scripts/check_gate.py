@@ -5,7 +5,7 @@
     check_gate.py --next --profile lite   # once, small or fast builder models: stored in work/manifest.yaml
     check_gate.py [--workspace DIR] [--skill NAME] [--json]
                   [--next | --panel | --panel-receipt ROLE SCORES_JSON [--synthesis] | --consensus | --finish
-                   | --fast-path | --loop | --fix-cycle | --recheck-receipt ROLE RECHECK_JSON]
+                   | --fast-path | --loop | --fix-cycle | --recheck-receipt ROLE RECHECK_JSON | --eval-sha]
 
 --next: runs every check that applies to the build as it is now (fast path and loop, rescore, gate, panel,
 consensus, finish) and prints `NEXT: <what>` with the exact command(s) to run, or `BUILD FINISHED: verdict <V>`.
@@ -35,6 +35,8 @@ one fix commit, the rescore and the gate, each role that raised a finding runs -
 `LOOP DONE: <reason>` or `LOOP OPEN: <reason>`. The fast path, the stops and the SHIP RULE read each experiment's
 held-out score (phase-4.md 4.2), never the training metric alone. Where the metric-first rule finds no score for
 the skill as it is now (--consensus, --finish, --loop), the next line is the command that scores it: rescore.py.
+--eval-sha: the evaluation inputs' fingerprint (gate_common.eval_sha256) an experiment line logs as `eval_sha256`;
+the SHIP RULE reuses a line's metric only under the fingerprint it logged, so a line without one is re-scored.
 
 Exit codes: 0 valid (--finish: finished; --fast-path: take it; --loop: done), 1 invalid (unfinished; no fast path;
 open), 2 usage error.
@@ -58,7 +60,8 @@ import panel  # noqa: E402
 import run_owned  # noqa: E402
 from gate_common import (  # noqa: E402
     BASELINE_KEY, DATA_SPLIT, GATE_ATTEMPTS, GATE_RECORD, MANUAL_ARTIFACT, PLUGIN_ARTIFACT, RUN_CASE,
-    GateError, baseline_key, baseline_path, cases_sha256, check_skill_name, file_sha256, inputs_sha256, is_number,
+    GateError, baseline_key, baseline_path, cases_sha256, check_skill_name, eval_sha256, file_sha256, inputs_sha256,
+    is_number,
     PROFILES, json_lines, profile, required_runs, read_attempts, read_baseline, read_data_split, read_json, resolve_skill,
     run_case_sha256, set_profile, skill_sha256, split_sha256, utf8_stdio,
 )
@@ -457,14 +460,20 @@ def unscored(workspace: Path, skill: str | None = None) -> bool:
 
 def ship_metric(workspace: Path, skill: str) -> tuple[float | None, str]:
     """(the Phase 4 metric the skill ships on, how it was read), or (None, why): the lower of the training metric
-    and the held-out score of the last kept experiment whose commit output/<skill>/ still matches (phase-4.md 4.2;
-    verdict-rules.json metric_first)."""
+    and the held-out score of the last kept experiment whose commit output/<skill>/ still matches and whose
+    `eval_sha256` is the evaluation inputs' fingerprint now (gate_common.eval_sha256; none logged: no match), so a
+    changed evaluate.sh, gold reference or split is re-scored (phase-4.md 4.2; verdict-rules.json metric_first)."""
     entries, experiments, _ = _experiments(workspace)
     kept = [e for e in experiments if is_number(e.get("metric")) and isinstance(e.get("commit"), str)
             and e["commit"].strip() and str(e.get("status") or "").lower() not in DISCARDED]
-    match = next((e for e in reversed(kept) if _changed_since(workspace, e["commit"], skill) is None), None)
+    same = [e for e in kept if _changed_since(workspace, e["commit"], skill) is None]
+    fingerprint = eval_sha256(workspace) if same else None
+    match = next((e for e in reversed(same) if e.get("eval_sha256") == fingerprint), None)
     if match is None:
-        return None, f"no kept experiment in autoresearch.jsonl scored output/{skill}/ as it is now"
+        return None, (f"no kept experiment in autoresearch.jsonl scored output/{skill}/ as it is now" if not same else
+                      f"experiment {same[-1].get('experiment')} scored output/{skill}/ as it is now, but under other "
+                      "evaluation inputs (evaluate.sh, evaluate-checks.sh, judges.yaml, the split or its gold cases "
+                      "changed since, or the line logs no eval_sha256)")
     n, metric = match.get("experiment"), match["metric"]
     score = held_out(entries, match)
     if score is None:
@@ -1059,6 +1068,7 @@ def main(argv: list[str] | None = None) -> int:
     step.add_argument("--fast-path", action="store_true", help="3.5: may the build skip the Phase 4 loop")
     step.add_argument("--loop", action="store_true", help="4.3: is the Phase 4 loop over (the loop guard's check)")
     step.add_argument("--next", action="store_true", help="the build's single next action, as the exact command")
+    step.add_argument("--eval-sha", action="store_true", help="4.1: the eval_sha256 an experiment line logs")
     step.add_argument("--fix-cycle", action="store_true", help="5.4: open the fix cycle --next offers (fix_cycle.py)")
     step.add_argument("--recheck-receipt", nargs=2, metavar=("ROLE", "RECHECK_JSON"),
                       help="5.4: a re-checking role's receipt on the fixed skill (references/panel/recheck.md)")
@@ -1072,6 +1082,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.profile and not args.next:
         parser.error("--profile goes with --next")
     workspace = args.workspace.resolve()
+    if args.eval_sha:
+        print(eval_sha256(workspace))
+        return 0
     if args.next:
         if args.profile:
             set_profile(workspace, args.profile)

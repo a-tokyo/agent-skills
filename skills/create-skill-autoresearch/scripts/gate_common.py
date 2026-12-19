@@ -393,6 +393,30 @@ def split_sha256(split: DataSplit) -> str:
     return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
 
 
+EVAL_SCRIPTS = ("evaluate.sh", "evaluate-checks.sh", "judges.yaml")
+
+
+def eval_sha256(workspace: Path) -> str:
+    """The evaluation-input fingerprint an experiment line carries as `eval_sha256`: entry_sha256 of evaluate.sh,
+    evaluate-checks.sh and judges.yaml (None when absent), data-split.yaml's gold lists (split_sha256), and each
+    case those lists name: its file or directory tree, plus a file's reference beside it as evaluate-templates.md
+    finds it (`input` -> `output` in the name). A metric is reused only under the same fingerprint."""
+    canonical: dict = {rel: entry_sha256(workspace / EVAL_DIR / rel, rel) for rel in EVAL_SCRIPTS}
+    try:
+        split = read_data_split(workspace / DATA_SPLIT)
+    except GateError as exc:
+        canonical["split"] = str(exc)
+        split = None
+    if split is not None:
+        canonical["split"] = split_sha256(split)
+        for case in split.all_gold():
+            path = workspace / case
+            ref = path.with_name(path.name.replace("input", "output")) if path.name else path
+            canonical[f"case:{case}"] = [tree_sha256(path) if path.is_dir() else entry_sha256(path, case),
+                                         None if ref == path else entry_sha256(ref, case)]
+    return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
+
+
 def is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -426,17 +450,22 @@ def file_sha256(path: Path) -> str | None:
 def run_case_sha256(workspace: Path) -> str | None:
     """run-case.sh's identity: its content and executable bit, hashed as hash_entry does, so a chmod -x after the
     gate makes it stale. None when it is missing."""
-    path = workspace / RUN_CASE
+    return entry_sha256(workspace / RUN_CASE, RUN_CASE.as_posix())
+
+
+def entry_sha256(path: Path, rel: str) -> str | None:
+    """One file's hash_entry (path, executable bit, content) as a hex digest; None when it is not a file."""
     if not path.is_file():
         return None
     digest = hashlib.sha256()
-    hash_entry(digest, RUN_CASE.as_posix(), bool(path.stat().st_mode & 0o100), path.read_bytes())
+    hash_entry(digest, rel, bool(path.stat().st_mode & 0o100), path.read_bytes())
     return digest.hexdigest()
 
 
 def inputs_sha256(workspace: Path) -> dict[str, str]:
-    """sha256 of every file a gate case can resolve to: input/ and work/evaluation/ (scorers, rubrics, fixtures,
-    golden files, the wrapper plugin), less what _NOT_INPUTS and _GENERATED_DIRS name and *.prev.json, *.tmp."""
+    """entry_sha256 (executable bit and content) of every file a gate case can resolve to: input/ and
+    work/evaluation/ (scorers, rubrics, fixtures, golden files, the wrapper plugin), less what _NOT_INPUTS and
+    _GENERATED_DIRS name and *.prev.json, *.tmp."""
     found = {}
     for root in (workspace / "input", workspace / EVAL_DIR):
         for path in root.rglob("*") if root.is_dir() else []:
@@ -444,7 +473,7 @@ def inputs_sha256(workspace: Path) -> dict[str, str]:
             generated = rel.startswith(f"{EVAL_DIR.as_posix()}/") and (
                 rel in _NOT_INPUTS or rel.startswith(_GENERATED_DIRS) or path.name.endswith((".tmp", ".prev.json")))
             if _hashed(path, root) and not generated:
-                found[rel] = file_sha256(path)
+                found[rel] = entry_sha256(path, rel)
     return dict(sorted(found.items()))
 
 

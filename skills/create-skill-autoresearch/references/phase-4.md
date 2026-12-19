@@ -17,7 +17,7 @@ LOG also writes one `autoresearch.jsonl` line per experiment (resume, the loop g
 what it tried in `autoresearch.ideas.md` (read it every THINK); `results.tsv` stays upstream's.
 
 ```json
-{"experiment": 7, "commit": "abc1234", "metric": 0.81, "held_out": 0.78, "status": "keep", "scores": {"clarity": 8.1}, "hypothesis": "...", "learned": "...", "rollback_reason": null}
+{"experiment": 7, "commit": "abc1234", "metric": 0.81, "held_out": 0.78, "status": "keep", "scores": {"clarity": 8.1}, "hypothesis": "...", "learned": "...", "rollback_reason": null, "eval_sha256": "<check_gate.py --eval-sha>"}
 ```
 
 ## 4.2 Data Split

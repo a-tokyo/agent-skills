@@ -109,7 +109,7 @@ both a process lister (`pgrep`, `pidof`, `lsof`, `ps`) and a kill, however the P
 file). The one exception: every kill names literal PIDs and nothing keeps the listing (`ps aux | head; kill 1234`
 passes; `ps aux > f; kill 4242` and `ps aux | head; kill $PID` do not: kill in a call of its own). A redirect counts
 wherever it is, a heredoc body included, so write a file that mentions both words with the editor tool. `fuser -k`
-and `lsof … | xargs kill` are blocked too. It is a best-effort tripwire for honest mistakes, not a sandbox: it sees one call at a time, so a listing
+and `lsof … | xargs kill` are blocked too, as are Windows name kills reached from WSL (`taskkill /IM` or `/FI`, `Stop-Process -Name`, `Get-Process … | Stop-Process`); `taskkill /PID <pid>` and `Stop-Process -Id <pid>` pass. It is a best-effort tripwire for honest mistakes, not a sandbox: it sees one call at a time, so a listing
 saved in one call and killed in the next passes. `run_owned.py` and the rule (stop only what you started, by its
 recorded PID) are the contract. The hook configs run it through `hooks/kill-guard`, which picks `python3`,
 then `python`; with none, or when the hook fails (`"onFailure": "continue"` on Claude Code), it lets the

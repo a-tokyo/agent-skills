@@ -25,6 +25,14 @@ for (const [id, c] of Object.entries(key)) {
   expect(`${id} SAI off by one loses exactly the sai check`, !o.checks.sai && o.passed === o.total - 1);
   const str = Object.fromEntries(Object.entries(e).map(([k, v]) => [k, typeof v === "number" ? String(v) : v]));
   expect(`${id} numeric strings are accepted`, checkResult(str, e).score === 1);
+  const wrapped = Object.fromEntries(Object.entries(e).map(([k, v]) => [k, v === null ? v : [v]]));
+  const w = checkResult(wrapped, e);
+  expect(`${id} array-wrapped values fail`, FIELDS.every((f) => e[f] === null || !w.checks[f]));
+  const nums = FIELDS.filter((f) => typeof e[f] === "number");
+  if (nums.length) {
+    expect(`${id} a boolean for a number fails`, !checkResult({ ...e, [nums[0]]: e[nums[0]] === 1 }, e).checks[nums[0]]);
+    expect(`${id} an object for a number fails`, !checkResult({ ...e, [nums[0]]: { value: e[nums[0]] } }, e).checks[nums[0]]);
+  }
   const nulls = Object.keys(e).filter((k) => e[k] === null);
   if (nulls.length) {
     const zeroed = { ...e, [nulls[0]]: 0 };

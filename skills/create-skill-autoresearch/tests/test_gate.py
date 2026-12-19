@@ -835,6 +835,23 @@ class GateManualTest(TempWorkspace):
         self.assertNotEqual(gate_common.baseline_key(self.ws, "input-01", "m", "single-call"), key,
                             "the without-arm cache misses too")
 
+    def test_input_fixture_losing_its_executable_bit_after_the_gate_is_stale(self) -> None:
+        """Round-5 review L3: gate inputs hash mode and content, as run-case.sh does."""
+        self.make_build(["input-01"], invoked=False)
+        self.write_adapter()
+        (self.ws / "input").mkdir()
+        fixture = self.ws / "input" / "fixture.sh"
+        fixture.write_text("#!/bin/sh\necho ok\n")
+        fixture.chmod(0o755)
+        out = self.run_script("gate.py", "--model", "m", "--executor", "single-call")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(self.run_script("check_gate.py").returncode, 0)
+        key = gate_common.baseline_key(self.ws, "input-01", "m", "single-call")
+        fixture.chmod(0o644)
+        self.assert_stale("input/fixture.sh")
+        self.assertNotEqual(gate_common.baseline_key(self.ws, "input-01", "m", "single-call"), key,
+                            "the without-arm cache misses too")
+
     def test_scorer_edit_after_the_gate_is_stale(self) -> None:
         self.manual_gate()
         (self.ws / "work" / "evaluation" / "score.py").write_text("print('SCORE=0')\n")

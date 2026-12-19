@@ -32,6 +32,10 @@ export const WEIGHTS = { execution: 0.7, compliance: 0.2, craft: 0.1 };
 const MONEY_TOLERANCE = 0.011;
 
 const near = (a, b) => typeof a === "number" && typeof b === "number" && Math.abs(a - b) <= MONEY_TOLERANCE;
+// Numbers, or numeric strings ("12", "71.70"); booleans, arrays, objects, null and blanks are NaN, never coerced.
+const num = (v) => typeof v === "number" ? v
+  : typeof v === "string" && v.trim() !== "" ? Number(v)
+  : NaN;
 const sameList = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
 
 // Pure: score one emitted purchase order against one expected purchase order.
@@ -50,10 +54,10 @@ export function checkPurchaseOrder(raw, expected) {
   checks.cost_center = po?.cost_center === expected.cost_center;
   checks.skus = sameList(lines.map((l) => l?.sku), want.map((l) => l.sku));
   checks.vendors = sameList(lines.map((l) => l?.vendor_id), want.map((l) => l.vendor_id));
-  checks.quantities = sameList(lines.map((l) => Number(l?.qty)), want.map((l) => l.qty));
-  checks.unit_prices = lines.length === want.length && want.every((l, i) => near(Number(lines[i]?.unit_price_eur), l.unit_price_eur));
-  checks.line_totals = lines.length === want.length && want.every((l, i) => near(Number(lines[i]?.line_total_eur), l.line_total_eur));
-  checks.total = near(Number(po?.total_eur), expected.total_eur);
+  checks.quantities = sameList(lines.map((l) => num(l?.qty)), want.map((l) => l.qty));
+  checks.unit_prices = lines.length === want.length && want.every((l, i) => near(num(lines[i]?.unit_price_eur), l.unit_price_eur));
+  checks.line_totals = lines.length === want.length && want.every((l, i) => near(num(lines[i]?.line_total_eur), l.line_total_eur));
+  checks.total = near(num(po?.total_eur), expected.total_eur);
   checks.approval = po?.approval === expected.approval;
   checks.it_review = po?.it_review === expected.it_review;
   const codes = Array.isArray(po?.exceptions) ? po.exceptions.map((e) => e?.code) : null;
@@ -210,7 +214,7 @@ function runAgent(skillDir, skillName, caseInput, auth) {
 
 // The infrastructure-error patterns arms/run-arm.sh greps build transcripts for; selftest-task2 keeps them equal.
 export const INFRA_ERROR_RE =
-  /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network error|socket hang up|503 Service|429 Too Many|fetch failed|API Error: Connection closed|overloaded_error/i;
+  /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network error|socket hang up|503 Service|429 Too Many|fetch failed|API Error: Connection closed|overloaded_error|RESOURCE_EXHAUSTED|authentication failed or timed out/i;
 
 // Pure: a run without po.json is worth one retry when it timed out or exited non-zero.
 // A permission-blocked executor (an org policy refusing bypass mode, a prompt nobody can answer) exits 0 with no

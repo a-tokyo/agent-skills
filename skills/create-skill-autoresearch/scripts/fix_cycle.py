@@ -309,11 +309,17 @@ def _declared(workspace: Path, cycle: dict) -> tuple[dict[str, list[tuple[int, i
 
 def _outside(diff: str, spans: dict[str, list], prefix: str) -> list[str]:
     """`<path>:<line>` for each changed line (new-file numbering) no declared span covers; a pure deletion after
-    line k needs a span that reaches k or k+1; an added, deleted or binary file needs its path declared alone."""
-    bad, old, path, whole = [], "", None, False
+    line k needs a span that reaches k or k+1; an added, deleted or binary file, or a mode change (chmod), needs
+    its path declared alone."""
+    bad, old, path, whole, header = [], "", None, False, ""
     for line in diff.splitlines():
         if line.startswith("diff --git "):
-            path, whole = None, False
+            path, whole, header = None, False, line[len("diff --git "):]
+        elif line.startswith("new mode "):
+            # A mode change names no ---/+++ lines; with --no-renames both sides of the header are one path.
+            name = header.strip('"')[2:(len(header.strip('"')) - 1) // 2].removeprefix(prefix)
+            if None not in spans.get(name, []):
+                bad.append(f"{name} (mode change: declare its path alone)")
         elif line.startswith("--- "):
             old = line[4:]
         elif line.startswith("+++ "):

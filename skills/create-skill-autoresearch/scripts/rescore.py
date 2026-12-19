@@ -7,12 +7,14 @@ Run it whenever output/<skill>/ changed after its last scored experiment (a fix 
 4.6 description pass) and `check_gate.py` says no kept experiment scored the skill as it is now. It:
   1. needs output/<skill>/ committed: with uncommitted changes it prints the `git commit` to run and exits 1;
   2. exits 0 at once, printing `ALREADY SCORED: ...`, when a kept experiment already scored the skill as it is
-     now (check_gate.py's ship_metric, the same test the SHIP RULE applies), so a second run changes nothing;
+     now under the same evaluation inputs (check_gate.py's ship_metric, the same test the SHIP RULE applies:
+     gate_common.eval_sha256 of evaluate.sh, evaluate-checks.sh, judges.yaml, the split and its gold cases), so a
+     second run changes nothing and a changed evaluate.sh or gold reference scores again;
   3. runs work/evaluation/evaluate.sh with no argument (`metric`, the training split) and once per held-out case
      (`held_out`, their mean: the `validation` list, else under leave-one-out the all_cases entry missing from
      `training`; phase-4.md 4.2), reading `METRIC overall_score=<x>` from each;
   4. logs the attempt to work/evaluation/gate-attempts.jsonl (a failure that a commit cannot fix lets
-     `Verdict: UNSHIPPED` stand at --finish), and on success appends {"experiment": <next>, "commit": HEAD, "metric", "held_out", "status": "rescore", "scores"} to the
+     `Verdict: UNSHIPPED` stand at --finish), and on success appends {"experiment": <next>, "commit": HEAD, "metric", "held_out", "status": "rescore", "scores", "eval_sha256"} to the
      experiment log check_gate.py reads (./autoresearch.jsonl while the loop runs, else work/experiments/) and prints
      `RESCORED: ...`. It never rotates the held-out case and never edits the skill.
 
@@ -43,7 +45,7 @@ sys.dont_write_bytecode = True
 import check_gate  # noqa: E402  (sibling imports after disabling bytecode)
 import run_owned  # noqa: E402
 from gate_common import (  # noqa: E402
-    DATA_SPLIT, GateError, is_number, lite_rules, log_attempt, profile, read_attempts, read_data_split, resolve_skill, utf8_stdio,
+    DATA_SPLIT, GateError, eval_sha256, is_number, lite_rules, log_attempt, profile, read_attempts, read_data_split, resolve_skill, utf8_stdio,
 )
 
 EVALUATE = Path("work") / "evaluation" / "evaluate.sh"
@@ -149,13 +151,15 @@ def rescore(workspace: Path, skill: str | None) -> tuple[bool, dict | str]:
 
 def score(workspace: Path, name: str, cases: list[str], commit: str) -> dict:
     """Run the metric and every held-out case once and append the experiment line."""
+    fingerprint = eval_sha256(workspace)  # what is about to score it: the line is reused only under it
     metric, scores = evaluate(workspace)
     held = [evaluate(workspace, case)[0] for case in cases]
     _, experiments, _ = check_gate._experiments(workspace)
     numbers = [e["experiment"] for e in experiments if is_number(e.get("experiment"))]
     line = {"experiment": int(max(numbers, default=-1)) + 1, "commit": commit, "metric": round(metric, 4),
             "held_out": round(sum(held) / len(held), 4), "status": STATUS, "scores": scores,
-            "hypothesis": f"re-score of output/{name}/ at its current commit", "held_out_cases": cases}
+            "hypothesis": f"re-score of output/{name}/ at its current commit", "held_out_cases": cases,
+            "eval_sha256": fingerprint}
     path = log_path(workspace)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as fh:

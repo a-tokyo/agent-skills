@@ -14,7 +14,7 @@
   "finished": "2026-10-17T00:10:00+00:00",
   "run_case_sha256": null,
   "inputs_sha256": {
-    "work/evaluation/rubric.yaml": "1c38559e2045ee9f4b0ca484fb5858c553a75861fc13ff83531d94b65fb82dc0"
+    "work/evaluation/rubric.yaml": "1efd4d713a7413eaf5f0e911a5b24ce05657391610682adcb2fc45b0121f3e84"
   },
   "artifact_sha256": "b295a228553b844dbd840a06822cb710d9c7bc4dab2191de271bbd94ab0146b0",
   "split_sha256": "d212e1670eade8e0b3081a5b1fccf2f84ec0581131945a77ccf08353d81e219d"

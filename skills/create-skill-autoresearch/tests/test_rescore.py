@@ -15,6 +15,8 @@ import unittest
 from pathlib import Path
 
 from helpers import SCRIPTS
+import check_gate  # noqa: E402  (on sys.path through helpers)
+import gate_common  # noqa: E402
 from test_metric_first import MetricFirstFixture
 
 HIGH = {"reviewer": (9, 9)}  # a metric-first build's panel is the one reviewer
@@ -83,6 +85,30 @@ class RescoreTest(MetricFirstFixture):
         self.assertEqual(out.returncode, 0, out.stdout)
         self.assertTrue(out.stdout.startswith("ALREADY SCORED: experiment 1 0.920, held_out 0.880"), out.stdout)
         self.assertEqual((self.lines(), self.runs()), (before, runs))
+
+    def test_a_changed_evaluate_script_scores_again(self) -> None:
+        """Round-5 review L2: a metric is reused only under the evaluation inputs it was scored with."""
+        self.assertIn("RESCORED: experiment 1", self.run_script("rescore.py").stdout)
+        self.assertEqual(self.lines()[-1]["eval_sha256"], gate_common.eval_sha256(self.ws))
+        self.assertIn("ALREADY SCORED", self.run_script("rescore.py").stdout)
+        evaluate = self.ws / "work" / "evaluation" / "evaluate.sh"
+        evaluate.write_text(EVALUATE.replace("0.9200", "0.5000"))
+        value, how = check_gate.ship_metric(self.ws, "demo")
+        self.assertIsNone(value)
+        self.assertIn("under other evaluation inputs", how)
+        runs = self.runs()
+        out = self.run_script("rescore.py")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("RESCORED: experiment 2", out.stdout, "not ALREADY SCORED")
+        self.assertEqual((self.runs() - runs, self.lines()[-1]["metric"]), (3, 0.5))
+
+    def test_a_line_without_a_fingerprint_is_not_reused(self) -> None:
+        self.assertEqual(self.run_script("rescore.py").returncode, 0)
+        path = self.ws / "work" / "experiments" / "autoresearch.jsonl"
+        lines = self.lines()
+        del lines[-1]["eval_sha256"]
+        path.write_text("".join(json.dumps(e) + "\n" for e in lines))
+        self.assertIn("RESCORED: experiment 2", self.run_script("rescore.py").stdout)
 
     def test_leave_one_out_scores_the_case_missing_from_training(self) -> None:
         split = self.ws / "work" / "evaluation" / "data-split.yaml"

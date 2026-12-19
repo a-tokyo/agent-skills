@@ -17,7 +17,7 @@ import unittest
 from test_metric_first import CITED, MetricFirstFixture  # helpers.py puts scripts/ on sys.path
 
 from fix_cycle import commit_skill_sha  # noqa: E402
-from gate_common import skill_sha256  # noqa: E402
+from gate_common import eval_sha256, skill_sha256  # noqa: E402
 
 HIGH = {"reviewer": (9, 9)}  # a metric-first build's panel is the one reviewer (panel.one_reviewer)
 THREE = {"verifier-a": (9, 9), "verifier-b": (9, 9), "devils-advocate": (9, 9)}  # the full llm-judge panel
@@ -84,7 +84,7 @@ class FixCycleFixture(MetricFirstFixture):
         n = len(path.read_text().splitlines())
         with open(path, "a") as fh:
             fh.write(json.dumps({"experiment": n, "commit": commit, "metric": metric, "held_out": metric,
-                                 "status": "rescore"}) + "\n")
+                                 "status": "rescore", "eval_sha256": eval_sha256(self.ws)}) + "\n")
 
     def recheck(self, role: str, results: dict) -> subprocess.CompletedProcess:
         path = self.root / f"{role}-recheck.json"
@@ -183,6 +183,29 @@ class FixCycleTest(FixCycleFixture):
         self.assertIn("fix cycle 1 is open: the fix commit touches lines", out.stderr)
         self.notes(1, {"reviewer.veto": "SKILL.md:3-3"})  # declaring a line makes it part of the fix
         self.assertIn("re-run the gate on the fixed skill", self.next())
+
+    def test_a_fix_commit_that_only_chmods_an_undeclared_script_is_refused(self) -> None:
+        """Round-5 review L4: a mode-only change has no ---/+++ lines but is still a change to the file."""
+        script = self.ws / "output" / "demo" / "scripts" / "run.sh"
+        script.parent.mkdir(exist_ok=True)
+        script.write_text("#!/bin/sh\necho ok\n")
+        script.chmod(0o755)
+        self.git("add", "-A", "output")
+        self.git("commit", "-q", "-m", "bundle a script")
+        self.commit = self.git("rev-parse", "HEAD")  # experiment 0 scores the skill with its script
+        self.vetoed()
+        self.open()
+        script.chmod(0o644)
+        self.notes(1, {"reviewer.veto": "SKILL.md:6-6"})
+        self.git("add", "-A", "output")
+        self.git("commit", "-q", "-m", "fix cycle 1")
+        self.relog(self.git("rev-parse", "HEAD"), 0.95)
+        nxt = self.next()
+        self.assertIn("scripts/run.sh (mode change: declare its path alone)", nxt)
+        out = self.run_script("gate.py", "--model", "m")
+        self.assertEqual(out.returncode, 3, out.stdout + out.stderr)
+        self.notes(1, {"reviewer.veto": "SKILL.md:6-6, scripts/run.sh"})
+        self.assertIn("re-run the gate on the fixed skill", self.next(), "declared alone, the chmod is the fix")
 
     def test_two_commits_or_a_changed_gate_input_are_refused(self) -> None:
         self.vetoed()

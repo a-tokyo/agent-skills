@@ -14,6 +14,7 @@ import subprocess
 import unittest
 
 from helpers import TempWorkspace
+import gate_common  # noqa: E402  (on sys.path through helpers)
 
 REVIEW_LOW = {"reviewer": (5, 5)}  # ITERATE-level scores: on metric-first a review, not a verdict
 HIGH = {"reviewer": (9, 9)}  # metric-first: the panel is the one reviewer (panel.one_reviewer), any profile
@@ -51,6 +52,8 @@ class MetricFirstFixture(TempWorkspace):
         held = metric if held_out == "metric" else held_out
         lines = [{"experiment": 0, "commit": self.commit, "metric": metric, "held_out": held, "status": "baseline"},
                  *extra]
+        fingerprint = gate_common.eval_sha256(self.ws)  # each experiment line logs it, as the builder does (4.1)
+        lines = [{"eval_sha256": fingerprint, **e} if "experiment" in e else e for e in lines]
         path.write_text("".join(json.dumps(e) + "\n" for e in lines))
 
     def gate(self) -> None:

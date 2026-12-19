@@ -33,9 +33,11 @@ export const FIELDS = ["dependency", "formula", "family_size", "max_pell_indicat
   "income_protection_allowance", "payroll_tax_allowance", "available_income", "contribution_from_assets",
   "contribution", "sai"];
 
+// Only primitive numbers and strings compare: an array, object or boolean never coerces into a valid value.
 const same = (got, want) => (want === null ? got === null
-  : typeof want === "number" ? got !== null && got !== "" && typeof got !== "boolean" && Number(got) === want
-  : String(got ?? "").trim().toLowerCase() === String(want).toLowerCase());
+  : typeof want === "number" ? typeof got === "number" ? got === want
+    : typeof got === "string" && got.trim() !== "" && Number(got) === want
+  : (typeof got === "string" || typeof got === "number") && String(got).trim().toLowerCase() === String(want).toLowerCase());
 
 // Pure: score one emitted sai.json against one expected result.
 export function checkResult(raw, expected) {

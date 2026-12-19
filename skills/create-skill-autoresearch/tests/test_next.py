@@ -91,6 +91,21 @@ class NextTest(MetricFirstFixture):
         self.assertIn("RESCORED", self.run_script("rescore.py").stdout)
         self.assertNotIn("rescore.py", self.next(), "once scored, --next moves on (here: the rescore's overfit)")
 
+    def test_a_changed_evaluate_script_is_never_shipped_on_its_old_metric(self) -> None:
+        """Round-5 review L2: the metric experiment 0 logged was scored by the old evaluate.sh."""
+        self.evaluate()
+        self.log(0.95)
+        self.gate()
+        (self.ws / "work" / "experiments" / "premortem.md").write_text("# Risks\n")
+        self.assertEqual(self.submit("reviewer", (9, 9)).returncode, 0)
+        self.assertIn("write BENCHMARK.md at the build root with `Verdict: SHIP`", self.next())
+        path = self.ws / "work" / "evaluation" / "evaluate.sh"
+        path.write_text(EVALUATE.replace("0.9200", "0.5000"))
+        out = self.next()
+        self.assertNotIn("Verdict: SHIP", out, "no ship on the metric the old evaluate.sh produced")
+        self.assertTrue(out.startswith("NEXT: score output/demo/ as it is now before the gate"), out)
+        self.assertIn("rescore.py --workspace", out)
+
     def test_happy_path_needs_only_next_and_the_commands_it_prints(self) -> None:
         self.evaluate()
         self.log(0.95)

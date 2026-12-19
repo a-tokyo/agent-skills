@@ -84,6 +84,46 @@ class TreeHashTest(TempWorkspace):
 
 
 
+class EvalFingerprintTest(TempWorkspace):
+    """Round-5 review L2: what a reused Phase 4 metric was scored with."""
+
+    def test_it_covers_the_scorers_the_split_and_each_gold_case_with_its_reference(self) -> None:
+        evaluation = self.ws / "work" / "evaluation"
+        evaluation.mkdir(parents=True)
+        (evaluation / "evaluate.sh").write_text("echo METRIC overall_score=1\n")
+        (evaluation / "data-split.yaml").write_text(
+            'all_cases: ["input/gold/input-01.md", "input/gold/input-02.md"]\ntraining: ["input/gold/input-01.md"]\n')
+        gold = self.ws / "input" / "gold"
+        gold.mkdir(parents=True)
+        for name in ("input-01.md", "output-01.md", "input-02.md", "output-02.md", "notes.md"):
+            (gold / name).write_text(name)
+        seen = {gate_common.eval_sha256(self.ws)}
+
+        def changed(why: str) -> None:
+            now = gate_common.eval_sha256(self.ws)
+            self.assertNotIn(now, seen, why)
+            seen.add(now)
+
+        (gold / "notes.md").write_text("not a case")
+        self.assertIn(gate_common.eval_sha256(self.ws), seen, "a file no case names is not an evaluation input")
+        (gold / "output-02.md").write_text("a new reference")
+        changed("a gold reference")
+        (gold / "input-01.md").write_text("a new input")
+        changed("a gold input")
+        (evaluation / "evaluate.sh").chmod(0o755)
+        changed("evaluate.sh's mode")
+        (evaluation / "evaluate-checks.sh").write_text("exit 0\n")
+        changed("an evaluate-checks.sh")
+        (evaluation / "judges.yaml").write_text("judges: []\n")
+        changed("judges.yaml")
+        (evaluation / "data-split.yaml").write_text(
+            'all_cases: ["input/gold/input-01.md", "input/gold/input-02.md"]\ntraining: ["input/gold/input-02.md"]\n')
+        changed("a rotated held-out case")
+        (evaluation / "data-split.yaml").write_text(
+            (evaluation / "data-split.yaml").read_text() + "plugin_eval: [x]  # gate cases, not a split list\n")
+        self.assertIn(gate_common.eval_sha256(self.ws), seen, "the gate's plugin_eval is not a Phase 4 input")
+
+
 class NativeWindowsTest(TempWorkspace):
     def test_gate_and_check_gate_exit_early_with_one_message(self) -> None:
         for script in ("gate.py", "check_gate.py"):

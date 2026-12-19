@@ -27,6 +27,20 @@ for (const [id, c] of Object.entries(key)) {
     const d = checkPurchaseOrder(wrongDetail, c.expected);
     expect(`${id} wrong exception detail fails only exception_details`, !d.checks.exception_details && d.checks.exception_codes);
   }
+  if (c.expected.lines.length) {
+    const boolQty = structuredClone(c.expected);
+    boolQty.lines[0].qty = boolQty.lines[0].qty === 1 ? true : false;
+    expect(`${id} boolean qty fails quantities`, !checkPurchaseOrder(boolQty, c.expected).checks.quantities);
+    const arrPrice = structuredClone(c.expected);
+    arrPrice.lines[0].unit_price_eur = [arrPrice.lines[0].unit_price_eur];
+    expect(`${id} array-wrapped price fails unit_prices`, !checkPurchaseOrder(arrPrice, c.expected).checks.unit_prices);
+    const nullTotal = { ...structuredClone(c.expected), total_eur: null };
+    expect(`${id} null total fails total`, c.expected.total_eur === 0 || !checkPurchaseOrder(nullTotal, c.expected).checks.total);
+    const strNums = structuredClone(c.expected);
+    for (const l of strNums.lines) { l.qty = String(l.qty); l.unit_price_eur = String(l.unit_price_eur); }
+    const sn = checkPurchaseOrder(strNums, c.expected);
+    expect(`${id} numeric strings still pass`, sn.checks.quantities && sn.checks.unit_prices);
+  }
   expect(`${id} garbage = 0`, checkPurchaseOrder("not json", c.expected).score === 0);
   expect(`${id} empty file = 0`, checkPurchaseOrder("", c.expected).score === 0);
 }
@@ -46,6 +60,8 @@ const cutOff = { ...spun, transcript: "Reading catalog.csv…\nAPI Error: Connec
 expect("non-zero exit without po.json and with an infra error is a fault", isExecutorFault(fault));
 expect("non-zero exit without po.json or an infra signature is scored", !isExecutorFault(crashed));
 expect("an auth error is a fault", isExecutorFault({ ...crashed, transcript: '{"type":"authentication_error"}' }));
+expect("RESOURCE_EXHAUSTED is a fault", isExecutorFault({ ...crashed, transcript: "429 RESOURCE_EXHAUSTED: quota" }));
+expect("an auth timeout is a fault", isExecutorFault({ ...crashed, transcript: "Error: authentication failed or timed out" }));
 expect("claude failing to spawn is a fault", isExecutorFault({ ...crashed, code: null, transcript: "\n[spawn error] spawn claude ENOENT" }));
 const blocked = { poWritten: false, timedOut: false, code: 0, raw: "", transcript: "The script was refused with \"This command requires approval\"." };
 expect("a permission-blocked run with no output is a fault", isExecutorFault(blocked));
