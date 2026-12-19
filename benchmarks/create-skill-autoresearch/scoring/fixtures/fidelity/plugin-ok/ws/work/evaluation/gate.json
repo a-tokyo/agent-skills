@@ -8,7 +8,7 @@
     "near-miss"
   ],
   "artifact": "work/evaluation/plugin-eval.json",
-  "skill_sha256": "ff6b40b8d1493e0b8ce20c59aa5febded3176b92ff94b08a7cef4311e0a953db",
+  "skill_sha256": "4522ee7a6a706ac8b3e8f2bf8e3deb3f26970dadd7622769ee1754d6a029906c",
   "cases_sha256": "8cedc06a73e2114d4280fd809bac8935ce48d1738a1b7122b51b529563200ffe",
   "started": "2026-10-17T00:00:00+00:00",
   "finished": "2026-10-17T00:10:00+00:00",

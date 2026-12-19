@@ -108,6 +108,20 @@ class FinishTest(TempWorkspace):
         self.assertFalse(data["finished"])
         self.assertIn("skill changed since the gate", data["reason"])
 
+    def test_a_chmod_only_change_to_a_bundled_script_makes_the_gate_stale(self) -> None:
+        self.make_build(["gold-01", "trigger-1"])
+        self.write_rubric()
+        script = self.ws / "output" / "demo" / "scripts" / "run.sh"
+        script.parent.mkdir(exist_ok=True)
+        script.write_text("#!/bin/sh\necho ok\n")
+        script.chmod(0o755)
+        self.assertEqual(self.run_script("gate.py", "--model", "m").returncode, 0)
+        self.assertEqual(self.run_script("check_gate.py").returncode, 0)
+        script.chmod(0o644)
+        out = self.run_script("check_gate.py")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("skill changed since the gate", out.stdout)
+
     def test_receipts_from_before_a_skill_change_never_finish_a_ship(self) -> None:
         self.gated(["gold-01", "trigger-1"])
         self.run_panel(self.SHIP_PANEL)

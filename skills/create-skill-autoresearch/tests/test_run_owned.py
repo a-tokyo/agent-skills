@@ -74,6 +74,15 @@ class RunOwnedTest(TempWorkspace):
             sibling.kill()
             sibling.wait()
 
+    def test_a_finished_job_leaves_no_live_member_of_its_group(self) -> None:
+        job = self.start("leaver", *py("import subprocess, sys; c = subprocess.Popen([sys.executable, '-c', "
+                                       "'import time; time.sleep(60)']); print('child', c.pid, flush=True)"))
+        child = self.child_pid("leaver")
+        out = self.run_script("run_owned.py", "wait", "leaver", "--timeout", "15")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertFalse(_group_alive(job["pgid"]), "no member of the job's group outlives its completion")
+        self.assertTrue(_until(lambda: not _alive(child)), "the backgrounded sleeper is gone")
+
     def test_wait_timeout_leaves_the_job_running(self) -> None:
         job = self.start("slow", *SLEEP)
         out = self.run_script("run_owned.py", "wait", "slow", "--timeout", "0.5")

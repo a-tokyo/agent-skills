@@ -40,7 +40,7 @@ named below serves one branch: read it only when that branch applies.
 | writing-for-agents | 3.1, 4.3 craft passes, 5.1 failure modes | fallback file |
 | autoresearch | Phase 4 loop, with the 4.1 conventions | run the loop by hand, same conventions |
 | premortem | 5.1 | the Devil's Advocate lists the risks |
-| tribunal | Phase 5 (5.2) | inline panel |
+| tribunal | after shipping, optional review | skip it |
 | handoff | 4.4 | write `HANDOFF-*.md` by hand |
 | `claude plugin eval` | 3.6 suite, 5.0 gate | the manual protocol (5.0) |
 
@@ -127,8 +127,7 @@ Use a **different model family** for the panel when possible, never a weaker mod
 `claude-opus-5-5`). The ORCHESTRATOR dispatches and adjudicates; it scores nothing. **Grep every verdict-driving citation** against the artifact before the
 consensus; one not found verbatim discards its finding.
 
-**If the `tribunal` skill is available, delegate Phase 5 to it**: the BUILDER's output is the artifact, the 2.3
-rubric the criteria, and its orchestrator is never the agent that built the skill. Otherwise run the inline panel.
+`tribunal` can review the shipped skill afterwards; the factory's verdict comes from its inline panel.
 
 ### 5.3 Consensus Protocol
 

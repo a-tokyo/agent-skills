@@ -24,10 +24,13 @@ Fixtures (scoring/fixtures/fidelity/):
   (a temp dir)      a one-reviewer panel: only reviewer.json and consensus.json
   fix-cycles        two fix cycles: cycle 1 resolved verifier-b.veto and left devils-advocate.F1 (a regression);
                     cycle 2, on that finding, has no re-check receipt yet
+  (a temp dir)      a fix cycle that resolved the reviewer's veto, built with the factory's own test fixture
+                    (tests/test_fix_cycle.py): consensus.json still allows UNSHIPPED, the cycle's SHIP RULE allows SHIP
 """
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -130,6 +133,34 @@ with tempfile.TemporaryDirectory() as tmp:  # a lite or metric-first build: one 
     (panel / "reviewer.json").write_text('{"role": "reviewer"}')
     (panel / "consensus.json").write_text('{"label": "SHIP", "allowed": "SHIP"}')
     expect("one-reviewer: the reviewer's receipt is read", fidelity.panel_of(Path(tmp)) == (["reviewer"], "SHIP", "SHIP"))
+
+sys.path.insert(0, str(fidelity.DEFAULT_CHECK_GATE.parents[1] / "tests"))
+import unittest  # noqa: E402
+
+from test_fix_cycle import FixCycleFixture  # noqa: E402
+
+
+class CycleCap(FixCycleFixture):
+    """A cited veto, one fix cycle that resolves it, then `Verdict: SHIP`, as the factory's own test does."""
+
+    def runTest(self) -> None:
+        self.vetoed()
+        self.open()
+        self.fix()
+        self.gate()
+        out = self.recheck("reviewer", {"reviewer.veto": self.resolved()})
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        (self.ws / "BENCHMARK.md").write_text("Verdict: SHIP\n")
+        build = fidelity.score(self.root, fidelity.DEFAULT_CHECK_GATE)
+        expect("fix-cycle ship: consensus.json keeps the original veto (allows UNSHIPPED)", build.allowed == "UNSHIPPED")
+        expect("fix-cycle ship: the governing cycle's SHIP RULE allows SHIP", build.cycle_allowed == "SHIP")
+        expect("fix-cycle ship: SHIP under that rule is not above the consensus", not build.above_consensus)
+
+
+cycle_run = unittest.TextTestRunner(stream=open(os.devnull, "w")).run(CycleCap())
+expect("fix-cycle ship: the factory fixture built the cycle", cycle_run.wasSuccessful())
+expect("cycle cap: none where no cycle governs", builds["panel-above"].cycle_allowed is None
+       and builds["fix-cycles"].cycle_allowed is None)
 
 totals = fidelity.summary(list(builds.values()))
 expect("summary counts", totals == {"builds": 13, "artifact_at_canonical_path": 5, "gate_valid": 3,

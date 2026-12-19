@@ -18,6 +18,7 @@ echo "$*" >>"$STUB_LOG"
 run="$BENCH_RUNS_ROOT/$3"
 [ -e "$run" ] && exit 2
 mkdir -p "$run/ws/output/conventional-commits"
+[ "${STUB_NO_SKILL:-0}" = 1 ] || echo skill >"$run/ws/output/conventional-commits/SKILL.md"
 fail=0; [ "${STUB_ENV_FAIL:-0}" = 1 ] && [ "${3%-retry}" = "$3" ] && fail=1
 printf '{"exit_code": %s, "wall_seconds": 7, "env_failure": %s}\n' "$([ $fail = 1 ] && echo 75 || echo 0)" "$fail" >"$run/meta.json"
 [ $fail = 1 ] && exit 75
@@ -27,9 +28,12 @@ cat >"$B/scoring/score.mjs" <<'STUB'
 import fs from "node:fs";
 import path from "node:path";
 const out = process.argv[process.argv.indexOf("--executor-out") + 1];
+// as the real scorers: no SKILL.md (or STUB_NULL_EXEC=1) leaves execution null
+const ran = fs.existsSync(path.join(process.argv[2], "SKILL.md")) && process.env.STUB_NULL_EXEC !== "1";
 fs.writeFileSync(path.join(out, "score-report.json"),
-  JSON.stringify({ execution: { score: 1, executor: process.env.STUB_EXECUTOR || "api" } }));
-console.log("METRIC compliance=1\nMETRIC craft=1\nMETRIC execution=1\nMETRIC overall_score=1");
+  JSON.stringify({ execution: ran ? { score: 1, executor: process.env.STUB_EXECUTOR || "api" } : null }));
+console.log(ran ? "METRIC compliance=1\nMETRIC craft=1\nMETRIC execution=1\nMETRIC overall_score=1"
+  : "METRIC compliance=0.2\nMETRIC craft=0\nMETRIC execution=0\nMETRIC overall_score=0.05");
 STUB
 chmod +x "$B/arms/run-and-score.sh" "$B/arms/run-arm.sh"
 export BENCH_RUNS_ROOT="$TMP/runs" STUB_LOG="$TMP/arm.log"
@@ -92,6 +96,20 @@ echo tok >"$B/.auth-token"
 rc="$(ras SCORE_ONLY=1 -- arm-a m1 r1)"
 [ "$rc" = 0 ] && [ "$(rows)" = "$((before_rows + 1))" ] \
   && ok ".auth-token counts as the credential" || fail "B3 .auth-token (rc=$rc)"
+
+# B4: a build with no SKILL.md is a zero-score row labelled not-executed:missing-skill; a null execution for a
+# present skill is still no row
+rc="$(ras ANTHROPIC_API_KEY=k STUB_NO_SKILL=1 -- arm-a m1 r5)"
+[ "$rc" = 0 ] && tail -1 "$B/results/scores.csv" | grep -q '^r5,arm-a,m1,0.000,0.000,0.000,0.000,7,not-executed:missing-skill,exit=0,task$' \
+  && ok "a build with no SKILL.md writes a zero-score not-executed:missing-skill row" || fail "B4 missing skill (rc=$rc)"
+before_rows="$(rows)"
+rc="$(ras ANTHROPIC_API_KEY=k STUB_NULL_EXEC=1 -- arm-a m1 r6)"
+[ "$rc" = 1 ] && [ "$(rows)" = "$before_rows" ] \
+  && ok "a present skill with no execution record still writes no row" || fail "B4 null execution (rc=$rc)"
+before_builds="$(builds)"; rm -f "$B/.auth-token"
+rc="$(ras STUB_NO_SKILL=1 -- arm-a m1 r7)"
+[ "$rc" = 2 ] && [ "$(builds)" = "$before_builds" ] && [ "$(rows)" = "$before_rows" ] \
+  && ok "and a missing credential is still refused before the build" || fail "B4 no credential (rc=$rc)"
 
 if [ "$FAILED" = 0 ]; then echo "RUN-AND-SCORE SELFTEST PASS"; else
   echo "--- wrapper output ---"; cat "$TMP/out.log"; echo "RUN-AND-SCORE SELFTEST FAIL"; exit 1

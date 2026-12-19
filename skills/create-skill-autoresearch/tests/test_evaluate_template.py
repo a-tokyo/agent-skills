@@ -29,7 +29,7 @@ class TrainingCasesTest(unittest.TestCase):
             out = subprocess.run(["bash", "-c", f'{reader()}\ntraining_cases "$1"', "-", str(path)],
                                  capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)
-        return out.stdout.split()
+        return out.stdout.splitlines()
 
     def test_block_form(self) -> None:
         split = ('# split\ntraining:\n  - input/a.md  # first\n  - "input/b.md"\n\n'
@@ -39,6 +39,10 @@ class TrainingCasesTest(unittest.TestCase):
     def test_flow_form(self) -> None:
         split = "training: [input/a.md, 'input/b.md']  # two\nvalidation: [input/c.md]\n"
         self.assertEqual(self.cases(split), ["input/a.md", "input/b.md"])
+
+    def test_flow_form_keeps_a_comma_inside_a_quoted_name(self) -> None:
+        split = 'training: ["input/request, urgent.md", input/b.md, \'input/c, d.md\']\nvalidation: [input/e.md]\n'
+        self.assertEqual(self.cases(split), ["input/request, urgent.md", "input/b.md", "input/c, d.md"])
 
 
 if __name__ == "__main__":

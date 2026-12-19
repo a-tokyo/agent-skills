@@ -1,8 +1,8 @@
 {
   "skill": "demo",
-  "skill_sha256": "ff6b40b8d1493e0b8ce20c59aa5febded3176b92ff94b08a7cef4311e0a953db",
+  "skill_sha256": "4522ee7a6a706ac8b3e8f2bf8e3deb3f26970dadd7622769ee1754d6a029906c",
   "rubric_sha256": "1c38559e2045ee9f4b0ca484fb5858c553a75861fc13ff83531d94b65fb82dc0",
-  "receipts_sha256": "db64ff468dde5623ddfc019cc5a569f024ddddad4c727bb0a6f027dc34a694a4",
+  "receipts_sha256": "a63fb3532fc8ab09a385e5624701c997fe8ec9cfe9bfe1a82577fc30f6e9c43f",
   "line": "PANEL CONSENSUS: SHIP WITH CAVEATS (allows SHIP WITH CAVEATS); overall=0.800 target=0.85; blocked: none; deadlocked: none; escalate: no",
   "label": "SHIP WITH CAVEATS",
   "allowed": "SHIP WITH CAVEATS",
@@ -18,5 +18,9 @@
   "disputed": [],
   "escalate": null,
   "rounds": 1,
-  "written": "2026-10-19T22:40:35+00:00"
+  "panel_round": 1,
+  "max_panel_rounds": 3,
+  "checkable": false,
+  "vetoes": [],
+  "written": "2026-12-19T00:51:30+00:00"
 }

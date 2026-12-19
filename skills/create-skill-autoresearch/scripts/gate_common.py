@@ -356,13 +356,19 @@ def _hashed(path: Path, root: Path) -> bool:
             and path.name != ".DS_Store")
 
 
+def hash_entry(digest, rel: str, executable: bool, body: bytes) -> None:
+    """One file's part of a tree hash: path, git's executable bit (as 100755/100644) and content digest. Shared with
+    fix_cycle.commit_skill_sha so a working tree and the commit holding it hash alike."""
+    digest.update(rel.encode() + b"\0" + (b"100755" if executable else b"100644") + b"\0")
+    digest.update(hashlib.sha256(body).digest())
+
+
 def tree_sha256(root: Path) -> str:
-    """A directory's sorted relative paths and file contents."""
+    """A directory's sorted relative paths, executable bits and file contents."""
     digest = hashlib.sha256()
     if root.is_dir():
         for path in sorted((p for p in root.rglob("*") if _hashed(p, root)), key=lambda p: p.relative_to(root).as_posix()):
-            digest.update(path.relative_to(root).as_posix().encode() + b"\0")
-            digest.update(hashlib.sha256(path.read_bytes()).digest())
+            hash_entry(digest, path.relative_to(root).as_posix(), bool(path.stat().st_mode & 0o100), path.read_bytes())
     return digest.hexdigest()
 
 

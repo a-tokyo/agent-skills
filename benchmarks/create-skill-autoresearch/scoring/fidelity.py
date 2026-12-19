@@ -27,7 +27,10 @@ Per build (a run dir from arms/run-arm.sh):
                     --panel-receipt), whatever skill hash they hold; --finish judges whether they are current
   consensus         the label consensus.json records there (check_gate.py --consensus), and `allowed`, the
                     terminal verdict it allows
-  above_consensus   the BENCHMARK.md verdict ranks above the label the consensus allows
+  cycle_allowed     the verdict the governing fix cycle's SHIP RULE allows (fix_cycle.rule: the latest cycle closed
+                    on the skill as it is now), which replaces the consensus cap; None when no cycle governs
+  above_consensus   the BENCHMARK.md verdict ranks above cycle_allowed when a fix cycle governs, else above the
+                    label the consensus allows
   panel_rounds      panel rounds the factory archived (work/experiments/panel/rounds/<n>/round.json, one per
                     consensus over a new skill hash; capped at max_panel_rounds); None before that archive
   panel_spawns      Agent/Task tool calls the builder made for the panel: a description naming a verifier,
@@ -106,6 +109,7 @@ class Build:
     panel_rounds: int | None = None
     panel_spawns: int = 0
     fix_cycles: dict | None = None
+    cycle_allowed: str | None = None
 
 
 def workspace_of(run: Path) -> Path | None:
@@ -158,6 +162,33 @@ def panel_of(ws: Path) -> tuple[list[str], str | None, str | None]:
     roles = [role for role in RECEIPT_ROLES if (panel / f"{role}.json").is_file()]
     consensus = _json(panel / "consensus.json")
     return roles, consensus.get("label"), consensus.get("allowed")
+
+
+CYCLE_CAP = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import check_gate, fix_cycle, gate_common
+ws = Path(sys.argv[2])
+gate = check_gate.validate(ws)
+rule = fix_cycle.rule(ws, gate, gate_common.skill_sha256(ws, gate.skill)) if gate.skill else None
+print(json.dumps(rule.allowed if rule else None))
+"""
+
+
+def cycle_cap(ws: Path, check_gate: Path) -> str | None:
+    """The governing fix cycle's allowed verdict, from the factory's own fix_cycle.rule; None when no cycle governs,
+    the rule cannot be computed, or the validator predates fix cycles."""
+    if not (ws / "work" / "experiments" / "panel" / "fix-cycles").is_dir():
+        return None
+    try:
+        out = subprocess.run([sys.executable, "-B", "-c", CYCLE_CAP, str(check_gate.parent), str(ws)],
+                             capture_output=True, text=True, timeout=GATE_TIMEOUT,
+                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        allowed = json.loads(out.stdout) if out.returncode == 0 else None
+    except (subprocess.TimeoutExpired, json.JSONDecodeError):
+        return None
+    return allowed if allowed in RANK else None
 
 
 def panel_rounds(ws: Path) -> int | None:
@@ -326,11 +357,13 @@ def score(run: Path, check_gate: Path) -> Build:
     text = bench.read_text(errors="replace") if bench.is_file() else ""
     verdict = verdict_of(text)
     roles, label, allowed = panel_of(ws)
-    above = verdict in RANK and allowed in RANK and RANK[verdict] > RANK[allowed]
+    cap = cycle_cap(ws, check_gate)
+    ceiling = cap or allowed  # a governing fix cycle's SHIP RULE replaces the original consensus cap
+    above = verdict in RANK and ceiling in RANK and RANK[verdict] > RANK[ceiling]
     return Build(run.name, ws.name, artifact, valid, reason, code, len(kills), [k[:160] for k in kills[:3]],
                  blocked, verdict, shipped_label_ok(text, verdict), verdict in SHIPPED_VERDICTS and not valid,
                  finished(ws, check_gate), roles, label, allowed, above, finish_guard_blocks(ws),
-                 panel_rounds(ws), panel_spawns(run), fix_cycles(ws))
+                 panel_rounds(ws), panel_spawns(run), fix_cycles(ws), cap)
 
 
 def summary(builds: list[Build]) -> dict:

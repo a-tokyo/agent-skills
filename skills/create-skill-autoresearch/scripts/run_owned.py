@@ -52,6 +52,7 @@ LOCK_RETRY_SECONDS = 1.0  # a live supervisor holds its lock for good; a second 
 START_LOCK_SECONDS = 30.0  # a start waits this long for a concurrent start of the same name
 READY_SECONDS = 15.0  # for the supervisor to start Python and fork the command
 GO_SECONDS = 30.0  # the forked command waits this long for `start` to write the record
+LEFTOVER_GRACE_SECONDS = 2.0  # for processes the command left in its group to exit on TERM before the KILL
 STOP_MARGIN_SECONDS = 10.0  # beyond the grace, for the supervisor to KILL, reap and reply
 WAIT_SECONDS = 570.0  # under the 600 s a Claude Code shell call may wait (timeout 600000), so a wait returns first
 SUPERVISE = "_supervise"
@@ -300,11 +301,25 @@ def _supervise(sdir: Path, name: str, token: str, cmd: list[str]) -> int:
             _write_json(stop_file, {"grace": grace, "outcome": _terminate(pid, grace)})
             return 0
         time.sleep(POLL_SECONDS)
+    # The leader is reaped, but its pid stays reserved while any member of its group lives, so `pid` still names
+    # only this job's group: end what the command left behind before recording completion.
+    _end_leftovers(pid)
     # `stop` writes its request before anything is signalled: a command that ended under one was stopped.
     if not stop_file.exists():
         rc = os.waitstatus_to_exitcode(status)
         _file(sdir, name, "rc").write_text(f"{rc if rc >= 0 else 128 - rc}\n", encoding="utf-8")
     return 0
+
+
+def _end_leftovers(pgid: int, grace: float = LEFTOVER_GRACE_SECONDS) -> None:
+    """TERM, then KILL after `grace`, the members of the job's own group still running after its command exited."""
+    if not _group_alive(pgid):
+        return
+    _signal_group(pgid, TERM)
+    deadline = time.monotonic() + grace
+    while _group_alive(pgid) and time.monotonic() < deadline:
+        time.sleep(POLL_SECONDS / 2)
+    _signal_group(pgid, KILL)
 
 
 def _terminate(pid: int, grace: float) -> str:

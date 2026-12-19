@@ -62,15 +62,21 @@ fi
 # The executor the scorer actually used (score.mjs: api | claude-cli; task-2/3: claude-cli+api-key | +oauth).
 executor="$(node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
 process.stdout.write(String((r.execution && r.execution.executor) || ""))' "$RUN/score-report.json" 2>/dev/null)"
+scores="$(metric compliance),$(metric craft),$(metric execution),$(metric overall_score)"
+# A build that produced no SKILL.md is a scored failure, not a missing result: the credential was checked above and
+# an executor fault exits the scorer without METRIC lines, so nothing ran because there was nothing to run.
+if [ -z "$executor" ] && [ ! -f "$BUILD_DIR/output/$OUT/SKILL.md" ]; then
+  executor="not-executed:missing-skill"; scores="0.000,0.000,0.000,0.000"
+fi
 if [ -z "$executor" ]; then
   echo "# $RUN_ID: no execution.executor in $RUN/score-report.json, no row written — see $RUN/score.txt" >&2
   exit 1
 fi
 wall="$(sed -n 's/.*"wall_seconds": \([0-9]*\).*/\1/p' "$RUN/meta.json")"
 note="exit=$code"; [ "${HOST:-claude}" = "claude" ] || note="$note host=$HOST"
-echo "$RUN_ID,$ARM,$MODEL,$(metric compliance),$(metric craft),$(metric execution),$(metric overall_score),$wall,$executor,$note,$TASK_NAME" \
+echo "$RUN_ID,$ARM,$MODEL,$scores,$wall,$executor,$note,$TASK_NAME" \
   >> "$BENCH/results/scores.csv"
-echo "# $RUN_ID: overall=$(metric overall_score) execution=$(metric execution)" >&2
+echo "# $RUN_ID: overall=${scores##*,} executor=$executor" >&2
 # The run dir is scratch; its cost and fidelity evidence goes into results/ (tracked) as soon as it exists.
 python3 -B "$BENCH/scoring/cost.py" "$RUN" --json 2>/dev/null | python3 -c '
 import json, sys

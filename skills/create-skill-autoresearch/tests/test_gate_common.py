@@ -71,6 +71,17 @@ class TreeHashTest(TempWorkspace):
         (self.ws / "a" / "x.md").rename(self.ws / "a" / "y.md")
         self.assertNotEqual(gate_common.tree_sha256(self.ws), first, "a rename changes the hash")
 
+    def test_hash_covers_the_executable_bit(self) -> None:
+        script = self.ws / "scripts" / "run.sh"
+        script.parent.mkdir()
+        script.write_text("#!/bin/sh\necho ok\n")
+        script.chmod(0o755)
+        first = gate_common.tree_sha256(self.ws)
+        script.chmod(0o644)
+        self.assertNotEqual(gate_common.tree_sha256(self.ws), first, "a chmod-only change changes the hash")
+        script.chmod(0o755)
+        self.assertEqual(gate_common.tree_sha256(self.ws), first)
+
 
 
 class NativeWindowsTest(TempWorkspace):

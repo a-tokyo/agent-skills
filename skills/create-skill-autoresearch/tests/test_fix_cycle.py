@@ -16,6 +16,7 @@ import unittest
 
 from test_metric_first import CITED, MetricFirstFixture  # helpers.py puts scripts/ on sys.path
 
+from fix_cycle import commit_skill_sha  # noqa: E402
 from gate_common import skill_sha256  # noqa: E402
 
 HIGH = {"reviewer": (9, 9)}  # a metric-first build's panel is the one reviewer (panel.one_reviewer)
@@ -101,6 +102,20 @@ class FixCycleFixture(MetricFirstFixture):
 
 
 class FixCycleTest(FixCycleFixture):
+    def test_a_commit_and_its_working_tree_hash_alike_with_the_executable_bit(self) -> None:
+        script = self.ws / "output" / "demo" / "scripts" / "run.sh"
+        script.parent.mkdir(exist_ok=True)
+        script.write_text("#!/bin/sh\necho ok\n")
+        hashes = []
+        for mode in (0o755, 0o644):
+            script.chmod(mode)
+            self.git("add", "-A", "output")
+            self.git("commit", "-q", "-m", f"mode {mode:o}")
+            self.assertEqual(commit_skill_sha(self.ws, self.git("rev-parse", "HEAD"), "demo"),
+                             skill_sha256(self.ws, "demo"))
+            hashes.append(skill_sha256(self.ws, "demo"))
+        self.assertNotEqual(*hashes, "a chmod-only commit changes the skill hash")
+
     def test_a_cited_veto_opens_a_cycle_and_a_resolved_one_ships(self) -> None:
         self.vetoed()
         offer = self.next()

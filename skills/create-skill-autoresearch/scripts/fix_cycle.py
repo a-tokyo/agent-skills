@@ -30,7 +30,7 @@ from pathlib import Path, PurePosixPath
 
 import panel
 from gate_common import (
-    DATA_SPLIT, RUN_CASE, GateError, cases_sha256, file_sha256, inputs_sha256, log_attempt, now, read_data_split,
+    DATA_SPLIT, RUN_CASE, GateError, cases_sha256, file_sha256, hash_entry, inputs_sha256, log_attempt, now, read_data_split,
     read_json, skill_sha256, split_sha256, write_json, write_text,
 )
 
@@ -228,14 +228,13 @@ def commit_skill_sha(workspace: Path, commit: str, skill: str) -> str | None:
         rel = path[len(prefix):] if path.startswith(prefix) else None
         if rel and meta.split()[1] == "blob" and not any(part in IGNORED or part.endswith(".pyc")
                                                          for part in rel.split("/")):
-            entries.append((rel, meta.split()[2]))
+            entries.append((rel, meta.split()[0] == "100755", meta.split()[2]))
     digest = hashlib.sha256()
-    for rel, blob in sorted(entries):
+    for rel, executable, blob in sorted(entries):
         body = subprocess.run(["git", "-C", str(workspace), "cat-file", "blob", blob], capture_output=True, timeout=60)
         if body.returncode != 0:
             return None
-        digest.update(rel.encode() + b"\0")
-        digest.update(hashlib.sha256(body.stdout).digest())
+        hash_entry(digest, rel, executable, body.stdout)
     return digest.hexdigest()
 
 

@@ -26,6 +26,12 @@ def section(text: str, start: str, end: str) -> str:
 
 
 class PanelRoleFilesTest(unittest.TestCase):
+    def test_phase_5_verdict_comes_from_the_inline_panel(self) -> None:
+        """tribunal writes no role receipts or consensus, so check_gate.py --finish would reject a delegated review."""
+        text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"(?i)delegate Phase 5")
+        self.assertIn("the factory's verdict comes from its inline panel", text)
+
     def read(self, name: str) -> str:
         path = PANEL / name
         self.assertTrue(path.is_file(), f"missing {path}")

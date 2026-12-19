@@ -46,14 +46,16 @@ set -euo pipefail
 # (each dimension, then overall_score, the primary metric)
 training_cases() {  # the `training` list, block (`- input/a.md` lines) or flow (`[input/a.md, input/b.md]`)
   python3 - "$1" <<'PY'
-import re, sys
+import re, shlex, sys
 on = False
 for raw in open(sys.argv[1]):
     line = re.sub(r"\s+#.*", "", raw.rstrip())
     if line.startswith("training:"):
         flow, on = line[len("training:"):].strip(), True
         if flow.startswith("["):
-            print("\n".join(x.strip(" \"'") for x in flow.strip("[]").split(",") if x.strip(" \"'")))
+            lex = shlex.shlex(flow.strip("[]"), posix=True)  # quote-aware: a quoted name may hold a comma
+            lex.whitespace, lex.whitespace_split, lex.commenters = ",", True, ""
+            print("\n".join(x.strip() for x in lex if x.strip()))
             break
     elif on and line[:1] not in ("", " ", "\t", "#"):
         break
