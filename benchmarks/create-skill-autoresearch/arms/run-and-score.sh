@@ -91,3 +91,5 @@ text = sys.stdin.read()
 for build in json.loads(text[text.index("{"):])["builds"]:
     print(json.dumps(build, sort_keys=True))' >> "$BENCH/results/fidelity.jsonl" \
   || echo "# $RUN_ID: fidelity row not written" >&2
+# The build's npm download cache (npx tools) is no evidence and grows a matrix by gigabytes: drop it once scored.
+if [ -d "$RUN/home/.npm" ]; then chmod -R u+w "$RUN/home/.npm" 2>/dev/null; rm -rf "$RUN/home/.npm"; fi
