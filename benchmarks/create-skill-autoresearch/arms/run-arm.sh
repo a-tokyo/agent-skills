@@ -2,7 +2,7 @@
 # run-arm.sh <arm> <model> <run-id> [task]
 #
 #   arm     bare | skill-creator | factory | factory-v021
-#   model   haiku | sonnet | opus   (builder model; the scorer's executor model is fixed separately)
+#   model   haiku | sonnet | opus | sonnet56 | opus56   (builder model; the scorer's executor model is fixed separately)
 #           neon | hydrogen          (HOST=agy only: gemini-4-neon, gemini-4-hydrogen at agy's default effort)
 #   run-id  unique id; everything lands in runs/<run-id>/
 #   task    task (conventional-commits, default) | task-2 (purchase-order-builder) | task-3 (student-aid-index)
@@ -77,8 +77,8 @@ case "$MODEL_ALIAS" in
 esac
 HOST="${HOST:-claude}"
 case "$MODEL_ALIAS:$HOST" in
-  neon:agy|hydrogen:agy|haiku:claude|sonnet:claude|opus:claude|haiku:cursor|sonnet:cursor|opus:cursor) ;;
-  *) echo "model $MODEL_ALIAS does not run on HOST=$HOST (agy: neon | hydrogen; claude, cursor: haiku | sonnet | opus)" >&2; exit 2 ;;
+  neon:agy|hydrogen:agy|haiku:claude|sonnet:claude|opus:claude|sonnet56:claude|opus56:claude|haiku:cursor|sonnet:cursor|opus:cursor|sonnet56:cursor|opus56:cursor) ;;
+  *) echo "model $MODEL_ALIAS does not run on HOST=$HOST (agy: neon | hydrogen; claude, cursor: haiku | sonnet | opus | sonnet56 | opus56)" >&2; exit 2 ;;
 esac
 case "$HOST" in
   claude) ;;
