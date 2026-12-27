@@ -274,7 +274,7 @@ def build_cost(run: Path, dedupe: bool = True) -> dict:
 
 def _cell(run_id: str) -> tuple[str, str, str] | None:
     """(prefix, task, model) from ids such as u-t2-factory-v030-haiku-3 or m-t1-bare-sonnet-2."""
-    m = re.match(r"^([a-z][a-z0-9]*-)(t\d)-(.+)-(sonnet|haiku|opus|neon|hydrogen)-\d+(?:-retry)?$", run_id)
+    m = re.match(r"^([a-z][a-z0-9]*-)(t\d)-(.+)-(sonnet56|opus56|sonnet|haiku|opus|neon|hydrogen)-\d+(?:-retry)?$", run_id)
     return (m.group(1), m.group(2) + "|" + m.group(3), m.group(4)) if m else None
 
 

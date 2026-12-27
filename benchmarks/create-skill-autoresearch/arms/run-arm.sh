@@ -69,6 +69,8 @@ case "$MODEL_ALIAS" in
   haiku)  MODEL_ID="claude-haiku-5-5" ;;
   sonnet) MODEL_ID="claude-sonnet-5-5" ;;
   opus)   MODEL_ID="claude-opus-5-5" ;;
+  sonnet56) MODEL_ID="claude-sonnet-5-6" ;;
+  opus56) MODEL_ID="claude-opus-5-6" ;;
   neon)   MODEL_ID="gemini-4-neon" ;;
   hydrogen) MODEL_ID="gemini-4-hydrogen" ;;
   *) echo "unknown model alias: $MODEL_ALIAS" >&2; exit 2 ;;
@@ -100,6 +102,8 @@ case "$HOST" in
       haiku)  DEFAULT_CURSOR_MODEL="claude-haiku-5-5-high" ;;
       sonnet) DEFAULT_CURSOR_MODEL="claude-sonnet-5-5-high" ;;
       opus)   DEFAULT_CURSOR_MODEL="claude-opus-5-5-high" ;;
+      sonnet56) DEFAULT_CURSOR_MODEL="claude-sonnet-5-6-high" ;;
+      opus56) DEFAULT_CURSOR_MODEL="claude-opus-5-6-high" ;;
     esac
     CURSOR_MODEL="${CURSOR_MODEL:-$DEFAULT_CURSOR_MODEL}"
     CURSOR_BIN="$(command -v cursor-agent)" || { echo "HOST=cursor needs cursor-agent on PATH" >&2; exit 2; }
