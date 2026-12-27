@@ -58,11 +58,11 @@ class GatePluginTest(TempWorkspace):
         verdict = json.loads(self.run_script("check_gate.py", "--json").stdout)
         self.assertEqual((verdict["cases"], verdict["gold_cases"], verdict["mean_delta"]), (4, 2, 0.5))
         self.assertEqual(verdict["non_positive"], [], "delta 0 on a trigger or near miss is not a gold failure")
-        self.assertEqual(verdict["triggers"], {"trigger-1": "3/3"})
-        self.assertEqual(verdict["near_misses"], {"near-miss": "6/6"})
+        self.assertEqual(verdict["triggers"], {"trigger-1": "2/2"})
+        self.assertEqual(verdict["near_misses"], {"near-miss": "4/4"})
         line = self.run_script("check_gate.py").stdout
         self.assertIn("gold=2 mean gold delta=+0.500; gold delta<=0: none; "
-                      "trigger fired (with arm): trigger-1 3/3; near-miss quiet: near-miss 6/6", line)
+                      "trigger fired (with arm): trigger-1 2/2; near-miss quiet: near-miss 4/4", line)
 
     def test_a_trigger_that_misses_one_with_arm_run_invalidates_the_gate(self) -> None:
         self.make_build(self.CASES)
@@ -70,7 +70,7 @@ class GatePluginTest(TempWorkspace):
         self.assertEqual(out.returncode, 1, out.stdout)
         verdict = json.loads(self.run_script("check_gate.py", "--json").stdout)
         self.assertEqual(verdict["code"], "trigger_failed")
-        self.assertIn("case 'trigger-1': the skill did not fire in 1/3 with-arm runs", verdict["reason"])
+        self.assertIn("case 'trigger-1': the skill did not fire in 1/2 with-arm runs", verdict["reason"])
         self.assertIn("return to 4.6", verdict["reason"])
 
     def test_a_near_miss_that_fires_in_the_bare_arm_invalidates_the_gate(self) -> None:
@@ -78,7 +78,7 @@ class GatePluginTest(TempWorkspace):
         self.assertEqual(self.run_script("gate.py", "--model", "m", FAKE_NEAR_MISS_FIRES="1").returncode, 1)
         verdict = json.loads(self.run_script("check_gate.py", "--json").stdout)
         self.assertEqual(verdict["code"], "near_miss_fired")
-        self.assertIn("near miss 'near-miss' fired the skill in 1/6 runs (either arm)", verdict["reason"])
+        self.assertIn("near miss 'near-miss' fired the skill in 1/4 runs (either arm)", verdict["reason"])
 
     def test_plugin_mode_warns_on_a_model_that_is_not_claude(self) -> None:
         self.make_build(self.CASES)
@@ -95,7 +95,7 @@ class GatePluginTest(TempWorkspace):
         self.assertTrue(verdict["valid"], verdict["reason"])
         self.assertEqual((verdict["gold_cases"], verdict["mean_delta"]), (1, 0.4),
                          "approval.md is score-bearing, so skill-fired does not make holdout-03 an indicator")
-        self.assertEqual(verdict["triggers"], {"holdout-03": "3/3", "trigger-1": "3/3"},
+        self.assertEqual(verdict["triggers"], {"holdout-03": "2/2", "trigger-1": "2/2"},
                          "its skill-fired indicator is still reported")
 
     def test_should_trigger_case_that_grades_output_is_gold_and_keeps_its_indicator(self) -> None:
@@ -104,7 +104,7 @@ class GatePluginTest(TempWorkspace):
         verdict = json.loads(self.run_script("check_gate.py", "--json").stdout)
         self.assertEqual((verdict["cases"], verdict["gold_cases"]), (3, 2))
         self.assertEqual(verdict["non_positive"], ["trigout-2"], "its delta 0 counts like any gold case")
-        self.assertEqual(verdict["triggers"], {"trigout-2": "3/3", "trigger-1": "3/3"})
+        self.assertEqual(verdict["triggers"], {"trigout-2": "2/2", "trigger-1": "2/2"})
         self.assertEqual(verdict["mean_delta"], 0.25)
 
     def test_indicators_only_fail_when_gold_standards_are_recorded(self) -> None:
@@ -158,7 +158,7 @@ class GatePluginTest(TempWorkspace):
         self.make_build(self.CASES)
         out = self.run_script("gate.py", "--model", "m", FAKE_MODE="fewruns")
         self.assertEqual(out.returncode, 1)
-        self.assertIn("2 completed runs; 3 required", out.stdout)
+        self.assertIn("1 completed runs; 2 required", out.stdout)
 
     def test_timeout_stops_the_eval_and_fails(self) -> None:
         self.make_build(self.CASES)
@@ -589,7 +589,7 @@ class GateLifecycleTest(TempWorkspace):
             return out, len(calls.read_text().splitlines()) - before
 
         out, runs = gate()
-        self.assertEqual((out.returncode, runs), (0, 6), out.stdout + out.stderr)
+        self.assertEqual((out.returncode, runs), (0, 4), out.stdout + out.stderr)
         out, runs = gate()
         self.assertEqual((out.returncode, runs), (0, 0), out.stdout + out.stderr)
         self.assertIn("its result follows (gate.py --restart re-runs it)", out.stderr)
@@ -598,21 +598,21 @@ class GateLifecycleTest(TempWorkspace):
         out, runs = gate()
         self.assertEqual((out.returncode, runs), (0, 0), "without the job record, the validator's line")
         self.assertTrue(out.stdout.startswith("GATE VALID"), out.stdout)
-        self.assertEqual(gate(model="m2")[1], 6, "other options run a new gate")
+        self.assertEqual(gate(model="m2")[1], 4, "other options run a new gate")
         self.assertEqual(gate(model="m2")[1], 0)
         for extra in (["--jobs", "2"], ["--case-timeout", "600"], ["--allow-tools", "Bash", "Write", "Read"],
                       ["--backend", "manual"]):
             with self.subTest(extra=extra):
-                self.assertEqual(gate(*extra, model="m2")[1], 6, f"{extra} runs a new gate")
+                self.assertEqual(gate(*extra, model="m2")[1], 4, f"{extra} runs a new gate")
                 self.assertEqual(gate(*extra, model="m2")[1], 0, f"{extra} again: settled")
         record = json.loads((self.ws / "work" / "evaluation" / "gate.json").read_text())
         (self.ws / "work" / "evaluation" / "gate.json").write_text(
             json.dumps({k: v for k, v in record.items() if k != "options_sha256"}))
-        self.assertEqual(gate("--backend", "manual", model="m2")[1], 6, "a record without the options hash re-runs")
-        self.assertEqual(gate("--restart")[1], 6, "--restart always runs it again")
+        self.assertEqual(gate("--backend", "manual", model="m2")[1], 4, "a record without the options hash re-runs")
+        self.assertEqual(gate("--restart")[1], 4, "--restart always runs it again")
         (self.ws / "output" / "demo" / "SKILL.md").write_text("---\nname: demo\ndisable-model-invocation: true\n"
                                                               "description: Edited.\n---\n")
-        self.assertEqual(gate(model="m2")[1], 6, "a changed skill runs a new gate")
+        self.assertEqual(gate(model="m2")[1], 4, "a changed skill runs a new gate")
 
     def test_wait_without_a_gate_or_with_bad_options(self) -> None:
         out = self.run_script("gate.py", "--wait")
@@ -635,7 +635,7 @@ class GateManualTest(TempWorkspace):
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         data = self.evaluation("uplift.json")
         self.assertFalse(data["partial"])
-        self.assertEqual([c["with"] for c in data["cases"]], [[0.9] * 3, [0.9] * 3], "the flaky run was retried")
+        self.assertEqual([c["with"] for c in data["cases"]], [[0.9] * 2, [0.9] * 2], "the flaky run was retried")
         self.assertEqual(data["cases"][0]["delta"], 0.5)
         self.assertEqual((data["summary"]["in_sample"], data["summary"]["mean_delta"]), (True, 0.5))
         self.assertEqual(self.evaluation("gate.json")["mode"], "manual")
@@ -937,23 +937,23 @@ class GateManualTest(TempWorkspace):
     def test_a_re_gate_reuses_the_cached_without_arm(self) -> None:
         calls = self.baseline_build()
         out, with_runs, without_runs = self.gate_runs(calls)
-        self.assertEqual((out.returncode, with_runs, without_runs), (0, 6, 6), out.stdout + out.stderr)
+        self.assertEqual((out.returncode, with_runs, without_runs), (0, 4, 4), out.stdout + out.stderr)
         cache = self.ws / "work" / "evaluation" / "baseline-cache"
         self.assertEqual(len(list(cache.glob("*.json"))), 2)
         self.assertNotIn("without_cache", json.dumps(self.evaluation("uplift.json")))
         (self.ws / "output" / "demo" / "SKILL.md").write_text("---\nname: demo\ndisable-model-invocation: true\n"
                                                               "description: Demo.\n---\n# Demo, revised\n")
         out, with_runs, without_runs = self.gate_runs(calls)
-        self.assertEqual((out.returncode, with_runs, without_runs), (0, 6, 0), out.stdout + out.stderr)
+        self.assertEqual((out.returncode, with_runs, without_runs), (0, 4, 0), out.stdout + out.stderr)
         self.assertIn("reusing the cached without-skill arm for 2 of 2 cases", out.stdout)
         data = self.evaluation("uplift.json")
-        self.assertEqual([c["without"] for c in data["cases"]], [[0.4] * 3] * 2)
+        self.assertEqual([c["without"] for c in data["cases"]], [[0.4] * 2] * 2)
         for case in data["cases"]:
             path = cache / f"{case['without_cache']['key']}.json"
             self.assertEqual(case["without_cache"]["sha256"], gate_common.file_sha256(path))
         self.assertEqual(self.run_script("check_gate.py").returncode, 0)
         out, with_runs, without_runs = self.gate_runs(calls, "--fresh-baseline")
-        self.assertEqual((out.returncode, with_runs, without_runs), (0, 6, 6), out.stdout + out.stderr)
+        self.assertEqual((out.returncode, with_runs, without_runs), (0, 4, 4), out.stdout + out.stderr)
         self.assertNotIn("without_cache", json.dumps(self.evaluation("uplift.json")))
         self.assertTrue(self.evaluation("gate.json")["fresh_baseline"])
 
@@ -962,11 +962,11 @@ class GateManualTest(TempWorkspace):
         self.assertEqual(self.gate_runs(calls)[0].returncode, 0)
         (self.ws / "work" / "evaluation" / "score.py").write_text("print('SCORE=0.5')\n")
         out, _, without_runs = self.gate_runs(calls)
-        self.assertEqual((out.returncode, without_runs), (0, 6), out.stdout + out.stderr)
+        self.assertEqual((out.returncode, without_runs), (0, 4), out.stdout + out.stderr)
         self.assertNotIn("reusing", out.stdout)
         self.write_adapter(SCORING_ADAPTER.replace('echo "EXECUTOR', 'echo "$case $arm" >> work/pids/calls.log; echo "EXECUTOR'))
         out, _, without_runs = self.gate_runs(calls)
-        self.assertEqual((out.returncode, without_runs), (0, 6), "a run-case.sh edit misses it too")
+        self.assertEqual((out.returncode, without_runs), (0, 4), "a run-case.sh edit misses it too")
         out = self.run_script("gate.py", "--model", "other", "--executor", "single-call")
         self.assertNotIn("reusing", out.stdout, "so does another model")
 
@@ -997,9 +997,9 @@ class GateManualTest(TempWorkspace):
         calls = self.baseline_build()
         self.assertEqual(self.gate_runs(calls)[0].returncode, 0)
         for entry in (self.ws / "work" / "evaluation" / "baseline-cache").glob("*.json"):
-            entry.write_text(json.dumps({**json.loads(entry.read_text()), "runs": [0.4, 0.4]}))
+            entry.write_text(json.dumps({**json.loads(entry.read_text()), "runs": [0.4]}))
         out, _, without_runs = self.gate_runs(calls)
-        self.assertEqual((out.returncode, without_runs), (0, 6), out.stdout + out.stderr)
+        self.assertEqual((out.returncode, without_runs), (0, 4), out.stdout + out.stderr)
 
     def test_missing_adapter_is_a_precondition_error(self) -> None:
         self.make_build(["input-01"], invoked=False)

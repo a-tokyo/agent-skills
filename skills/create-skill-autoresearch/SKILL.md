@@ -1,6 +1,6 @@
 ---
 name: create-skill-autoresearch
-version: 0.3.1
+version: 0.3.2
 license: MIT
 description: >-
   Factory skill that creates production-grade, benchmarked, autonomously improved,

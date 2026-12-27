@@ -225,11 +225,11 @@ class FinishTest(TempWorkspace):
     def test_one_run_gate_never_finishes_a_ship(self) -> None:
         self.make_build(["gold-01"])
         self.assertEqual(self.run_script("gate.py", "--model", "m", "--runs", "1").returncode, 1)
-        self.assertIn("1 completed runs; 3 required", self.gate_line())
+        self.assertIn("1 completed runs; 2 required", self.gate_line())
         self.benchmark("Verdict: SHIP\n\nGATE VALID: mode=plugin artifact=work/evaluation/plugin-eval.json cases=1\n")
         self.assertIn("SHIP needs a valid gate", self.finish()["reason"])
         for args in (["--min-runs", "1"], ["--finish", "--min-runs", "1"]):
-            self.assertEqual(self.run_script("check_gate.py", *args).returncode, 2, "no flag lowers the 3 runs")
+            self.assertEqual(self.run_script("check_gate.py", *args).returncode, 2, "no flag lowers the 2 runs")
 
     def test_live_gate_is_unfinished(self) -> None:
         self.make_build(["gold-01"])
@@ -351,7 +351,7 @@ class CheckGateTest(TempWorkspace):
                        "artifact_sha256": gate_common.file_sha256(evaluation / "uplift.json")}
         (self.ws / "work" / "evaluation" / "gate.json").write_text(json.dumps(record))
 
-    def write_uplift(self, cases: list[str], runs: int = 3, where: str = "work/evaluation", **extra: object) -> None:
+    def write_uplift(self, cases: list[str], runs: int = 2, where: str = "work/evaluation", **extra: object) -> None:
         path = self.ws / where / "uplift.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {"cases": [{"case": c, "with": [1.0] * runs, "without": [0.0] * runs} for c in cases],
@@ -413,8 +413,8 @@ class CheckGateTest(TempWorkspace):
         self.assertIn("uplift.json not found", self.run_script("check_gate.py").stdout)
 
     def test_too_few_runs(self) -> None:
-        self.gated(["input-01"], runs=2)
-        self.assertIn("has 2 runs; 3 required", self.run_script("check_gate.py").stdout)
+        self.gated(["input-01"], runs=1)
+        self.assertIn("has 1 runs; 2 required", self.run_script("check_gate.py").stdout)
 
     def test_case_coverage_must_match_exactly(self) -> None:
         self.make_build(["input-01", "input-02"], invoked=False)

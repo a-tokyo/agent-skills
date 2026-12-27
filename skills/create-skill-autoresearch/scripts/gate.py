@@ -613,7 +613,7 @@ def main(argv: list[str] | None = None) -> int:
     add("--force-manual", metavar="'<host>: <reason>'", help="with --backend manual, on another host inheriting $CLAUDECODE")
     add("--model", help="the model the skill targets, pinned for both arms (required to start a gate)")
     add("--runs", type=int, help=f"runs per arm per case (default and required: {REQUIRED_RUNS}; the lite profile "
-                                 "2, verdict-rules.json lite runs_per_arm)")
+                                 "verdict-rules.json lite runs_per_arm, never below 2)")
     add("--jobs", type=int, default=DEFAULT_JOBS, help=f"concurrent runs, 1-8 (default {DEFAULT_JOBS})")
     add("--allow-tools", nargs="+", default=["Bash", "Write"], help="plugin mode: gated tools (default: Bash Write)")
     add("--in-sample", action="store_true", help="the gate cases are also training cases (3-9 gold standards)")

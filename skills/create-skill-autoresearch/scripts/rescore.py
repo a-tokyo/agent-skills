@@ -23,8 +23,9 @@ the 600 s a Claude Code shell call may wait (timeout 600000), and exits 124 whil
 command again: it re-attaches to the running job, or reports its result once it has ended, and never starts a
 second scoring run. The loop guard does not stop it: a re-score is not a loop experiment.
 
-Under the lite profile (verdict-rules.json lite rescores_per_commit) each commit is re-scored once: a second call on
-a commit that already has a rescore attempt prints `RESCORE REFUSED` and the next step (check_gate.py --next).
+Under the lite profile (verdict-rules.json lite rescores_per_commit) each commit is re-scored once per evaluation
+fingerprint: a second call on a commit that already has a rescore attempt under the same eval_sha256 prints
+`RESCORE REFUSED` and the next step (check_gate.py --next).
 
 Exit codes: 0 scored or already scored, 1 cannot score (no evaluate.sh, uncommitted skill, no git, no held-out
 case, an evaluate.sh run without a METRIC overall_score line) or refused (lite), 2 usage error, 3 another `rescore` job state error,
@@ -127,13 +128,17 @@ def prepare(workspace: Path, skill: str | None) -> tuple[str, list[str], str, st
 
 
 def refused(workspace: Path, commit: str) -> str | None:
-    """The lite profile rescores each commit once: the refusal, with the next step, when a rescore attempt (scored
-    or not) is already logged for `commit`; else None."""
-    if profile(workspace) != "lite" or sum(1 for a in read_attempts(workspace) if a.get("step") == "rescore"
-                                           and a.get("commit") == commit) < lite_rules()["rescores_per_commit"]:
+    """The lite profile rescores each commit once per evaluation fingerprint: the refusal, with the next step, when
+    a rescore attempt (scored or not) is already logged for `commit` under the current eval_sha256 (an attempt
+    logged without one counts under any); else None. A changed evaluate.sh, split or gold case scores again."""
+    if profile(workspace) != "lite":
         return None
-    return (f"RESCORE REFUSED: commit {commit[:12]} was already re-scored (lite profile: one rescore per skill commit; "
-            "a second run cannot change the score). Next: "
+    fingerprint = eval_sha256(workspace)
+    if sum(1 for a in read_attempts(workspace) if a.get("step") == "rescore" and a.get("commit") == commit
+           and a.get("eval_sha256", fingerprint) == fingerprint) < lite_rules()["rescores_per_commit"]:
+        return None
+    return (f"RESCORE REFUSED: commit {commit[:12]} was already re-scored under the same evaluation inputs (lite "
+            "profile: one rescore per skill commit and eval_sha256; a second run cannot change the score). Next: "
             f"python3 {Path(__file__).resolve().parent / 'check_gate.py'} --workspace {workspace} --next")
 
 
@@ -184,13 +189,14 @@ def score_now(workspace: Path, skill: str | None) -> int:
         scored, result = rescore(workspace, skill)
     except CannotScore as exc:
         if exc.logged and (workspace / "work").is_dir():
-            log_attempt(workspace, "rescore", str(exc).splitlines()[0], **({"commit": exc.commit} if exc.commit else {}))
+            log_attempt(workspace, "rescore", str(exc).splitlines()[0], eval_sha256=eval_sha256(workspace),
+                        **({"commit": exc.commit} if exc.commit else {}))
         print(f"CANNOT RESCORE: {exc}")
         return 1
     if not scored:
         print(f"ALREADY SCORED: {result}; nothing to do")
         return 0
-    log_attempt(workspace, "rescore", commit=result["commit"])
+    log_attempt(workspace, "rescore", commit=result["commit"], eval_sha256=result["eval_sha256"])
     print(f"RESCORED: experiment {result['experiment']} commit {result['commit'][:12]} metric {result['metric']:.3f} "
           f"held_out {result['held_out']:.3f}; logged to {log_path(workspace).relative_to(workspace).as_posix()}")
     return 0

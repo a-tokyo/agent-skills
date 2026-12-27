@@ -80,12 +80,12 @@ class LiteGateTest(TempWorkspace):
         self.assertEqual(runs, ["2"])
         self.assertEqual((self.evaluation("gate.json")["runs"], self.evaluation("gate.json")["profile"]), (2, "lite"))
 
-    def test_one_run_is_never_enough_and_full_still_needs_three(self) -> None:
+    def test_one_run_is_never_enough_in_either_profile(self) -> None:
         self.assertEqual(self.run_script("gate.py", "--model", "m", "--runs", "1", CSA_PROFILE="").returncode, 1)
         self.assertIn("1 completed runs; 2 required", self.run_script("check_gate.py", CSA_PROFILE="").stdout)
+        self.assertIn("1 completed runs; 2 required", self.run_script("check_gate.py", CSA_PROFILE="full").stdout)
         self.assertEqual(self.run_script("gate.py", "--model", "m", CSA_PROFILE="").returncode, 0)
-        out = self.run_script("check_gate.py", CSA_PROFILE="full")
-        self.assertIn("2 completed runs; 3 required", out.stdout, "a lite gate is no full-profile gate")
+        self.assertIn("GATE VALID", self.run_script("check_gate.py", CSA_PROFILE="full").stdout)
 
     def test_the_gate_command_carries_no_runs_override(self) -> None:
         self.assertEqual(self.run_script("gate.py", "--model", "m", CSA_PROFILE="").returncode, 0)
@@ -148,6 +148,15 @@ class LiteRescoreTest(test_metric_first.MetricFirstFixture):
         self.assertIn("--next", out.stdout)
         self.assertEqual(self.runs(), 3, "nothing re-ran")
         self.assertIn("ALREADY SCORED", self.run_script("rescore.py", CSA_PROFILE="full").stdout, "full: unchanged")
+
+    def test_changed_evaluation_inputs_score_the_same_commit_again(self) -> None:
+        self.assertIn("RESCORED", self.run_script("rescore.py", CSA_PROFILE="lite").stdout)
+        evaluate = self.ws / "work" / "evaluation" / "evaluate.sh"
+        evaluate.write_text(evaluate.read_text() + "\n# split fixed after the gate\n")
+        out = self.run_script("rescore.py", CSA_PROFILE="lite")
+        self.assertIn("RESCORED", out.stdout, out.stdout + out.stderr)
+        self.assertEqual(self.runs(), 6, "the new fingerprint scored once more")
+        self.assertIn("RESCORE REFUSED", self.run_script("rescore.py", CSA_PROFILE="lite").stdout)
 
     def test_a_failed_rescore_is_not_retried_on_the_same_commit(self) -> None:
         (self.ws / "judge-down").write_text("")

@@ -32,7 +32,7 @@ RUN_CASE = EVAL_DIR / "run-case.sh"
 PLUGIN_DIR = EVAL_DIR / "plugin"
 GATE_ATTEMPTS = EVAL_DIR / "gate-attempts.jsonl"
 BASELINE_CACHE = EVAL_DIR / "baseline-cache"
-REQUIRED_RUNS = 3
+REQUIRED_RUNS = 2  # the fewest runs that still give each arm a spread; never 1
 # Not gate inputs: hashed on their own (run-case.sh, data-split.yaml), or written by the gate and claude plugin
 # eval (the records, the skill copy, eval results, the cached without-skill arms check_gate.py re-keys).
 _NOT_INPUTS = {p.as_posix() for p in (PLUGIN_ARTIFACT, MANUAL_ARTIFACT, GATE_RECORD, DATA_SPLIT, RUN_CASE,

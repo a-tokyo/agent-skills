@@ -14,8 +14,8 @@ prose); integration points; terminology and voice; numbered design decisions wit
 
 ## 3.2 Grill the Design
 
-Before drafting, challenge the design: how it fails in practice, which decisions are assumed not justified,
-whether it matches the gold standards, whether a simpler design exists. Present the concerns; iterate until it survives.
+Before drafting, challenge the design: how it fails, which decisions are assumed,
+whether it matches the gold standards, whether a simpler design exists. Iterate until it survives.
 
 ## 3.3 Generate SKILL.md Draft
 
@@ -53,7 +53,8 @@ Record the split in `work/evaluation/data-split.yaml` first (phase-4.md 4.2). Th
    path: scores that case.
 2. Runs the skill on the case input: an LLM call (`curl` to an OpenAI-compatible API, an SDK, or the host's headless
    CLI) with SKILL.md as the system prompt and the input as the user message. Build request JSON with an encoder,
-   never by string interpolation.
+   never by string interpolation. A Claude Code text-only call (this, a single-call arm, a judge) adds `--tools ""
+   --disable-slash-commands --setting-sources "" --strict-mcp-config --exclude-dynamic-system-prompt-sections`.
 3. Compares the output to the gold reference: an answer-key scorer where checkable, else an LLM judge.
 4. Emits `METRIC <dimension>=<score>` lines, then `METRIC overall_score=<weighted average>`.
 
@@ -69,9 +70,9 @@ A skeleton LLM-judge script, `judges.yaml` and `evaluate-checks.sh` are in evalu
 system-prompt call cannot score them; evaluate by **execution against a real artifact with an objective real-world
 metric**, its ground truth replacing the judge (benchmark-standard.md "Procedural skills", read only when this applies).
 
-**An agentic executor runs guarded** (`evaluate.sh`, `run-case.sh`): in a `mktemp -d` scratch directory holding the
+**An agentic executor runs guarded** (`evaluate.sh`, `run-case.sh`): in a `mktemp -d` copy of the
 case's fixtures, never the build root, as `CSA_EXECUTOR=1 claude -p --plugin-dir <skill-dir> …` (Cursor:
-`cursor-agent -p --plugin-dir <skill-dir>`), a headless judge the same way: the kill guard loads, the other guards stay inert.
+`cursor-agent -p --plugin-dir <skill-dir>`); so does an agentic judge (the kill guard loads, the others stay inert).
 
 ## 3.5 Measure Baseline
 
@@ -91,8 +92,7 @@ overfitting): Phase 4, then 3.6.
 ## 3.6 Scaffold the Eval Suite
 
 **Pick the path first.** Build the plugin-eval suite only when the build runs in Claude Code, `claude plugin eval
---help` exits 0 and the skill is model-invoked. Otherwise (another host, or a user-invoked skill, which never fires
-through the Skill tool) skip it: `gate.py` picks the **manual protocol** for 5.0.
+--help` exits 0 and the skill is model-invoked. Otherwise (another host, or a user-invoked skill) skip it: `gate.py` picks the **manual protocol** for 5.0.
 
 Plugin path: a wrapper plugin under `work/evaluation/plugin/`
 (`.claude-plugin/plugin.json` with `name`, `version`; `evals/`); `gate.py` copies the
@@ -115,7 +115,7 @@ above; reply."
 cp -R "$(dirname "$0")/fixtures/." .   # fixture.sh, run in the empty run workspace
 ```
 
-Both paths: run `python3 <skill-dir>/scripts/gate.py record` (it writes the case list into data-split.yaml from disk);
+Both paths: run `python3 <skill-dir>/scripts/gate.py record` (it writes the case list into data-split.yaml);
 a non-zero exit names what to fix: fix it, re-run. Manual path: write `work/evaluation/run-case.sh <case>
 <with|without>` (chmod +x): one run of the case, skill as system prompt or bare, scored by its graders, printing
 `EXECUTOR=$GATE_EXECUTOR` and ending with `SCORE=<0..1>`; an agentic executor and any `llm` grader call the host's

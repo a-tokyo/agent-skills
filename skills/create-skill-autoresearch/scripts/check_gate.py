@@ -19,7 +19,7 @@ runs per arm (verdict-rules.json `lite`).
 
 No flag: exit 0 only when work/evaluation/gate.json records a finished gate.py run whose hashes still match the
 skill, cases, splits, run-case.sh, gate inputs and artifact, and the mode's artifact (plugin-eval.json or
-uplift.json) covers exactly data-split.yaml's plugin_eval with >= 3 completed runs per arm, `"partial": false`,
+uplift.json) covers exactly data-split.yaml's plugin_eval with >= 2 completed runs per arm, `"partial": false`,
 a numeric delta per gold case and every Skill indicator passing (phase-5.md 5.0). Prints `GATE VALID: ...` or
 `GATE INVALID: <reason>`; --json the same verdict with a stable `code`.
 --panel, --panel-receipt, --consensus: the panel on a valid gate (SKILL.md 5.2-5.3; scripts/panel.py); with

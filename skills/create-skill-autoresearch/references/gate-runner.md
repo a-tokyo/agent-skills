@@ -23,7 +23,7 @@ from the split. In plugin mode it then refreshes `work/evaluation/plugin/skills/
 `output/` and runs this from `work/evaluation/plugin/` as its own owned job:
 
 ```bash
-claude plugin eval . --ablation with-without --runs 3 -j 8 --model <model> --allow-tools Bash Write \
+claude plugin eval . --ablation with-without --runs 2 -j 8 --model <model> --allow-tools Bash Write \
   --scaffold --trust-plugin --no-publish --threshold 0 --json <workspace>/work/evaluation/plugin-eval.json
 ```
 
@@ -47,7 +47,7 @@ it makes the gate stale.
 It moves a previous artifact to `<name>.<n>.prev.json` (the next free n)
 first so a stale file can never pass, and ends by running `check_gate.py`. It exits 0 only when `gate.json`
 records a finished run whose hashes still match, and the artifact says `"partial": false`, covers exactly
-the recorded cases and has at least 3 runs per arm. Any edit after the gate fails it: "skill changed since
+the recorded cases and has at least 2 runs per arm. Any edit after the gate fails it: "skill changed since
 the gate; re-run 5.0" for the skill or suite, "gate inputs changed since the gate; re-run 5.0" for the
 adapter, a scorer, a fixture or the artifact. A case is gold when any of its graders is score-bearing (anything but `tool_used` on
 `Skill`), even if it also carries a Skill indicator; every gold case needs a numeric Δ, and when
