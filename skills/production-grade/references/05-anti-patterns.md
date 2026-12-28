@@ -107,6 +107,7 @@ Type safety · Database · Performance · Code structure · AI / LLM integration
 - **Missing E2E for a new endpoint or flow.** E2E tests verify the full request→response→side-effect path. They are the primary delivery verification — unit tests alone are not sufficient for backend flows.
 - **Shallow E2E that only checks response shape.** Deep E2E asserts side-effects: read back from DB, verify notifications, check audit records. `expect(res.status).toBe(200)` alone is a health check.
 - **Test auth shortcuts** (`req.user = fakeUser`, skipping middleware). Tests use the same auth path as production.
+- **CSS or structural selectors in UI tests.** `locator('main p.sr-only')`, `querySelector`, `closest`, and parent walking break on a restyle. Use `getByTestId`. Text, role, and label belong in assertions about what a person reads or hears, not in finding the element. Test ids reach the browser, so they never carry sensitive data.
 - **Test-order dependency.** Every test starts from a clean state. Leaking state between tests is a flaky-test factory.
 - **`it("works")` · `it("test 1")`.** Test names read as sentences: `it("returns an empty array when the user has no posts")`.
 - **`expect(true).toBe(true)`.** Every `expect` proves a behaviour.
