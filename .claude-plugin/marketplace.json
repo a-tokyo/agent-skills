@@ -8,7 +8,7 @@
       "source": "./",
       "skills": ["./skills/production-grade"],
       "strict": false,
-      "version": "0.0.5",
+      "version": "0.0.6",
       "description": "Principle-engineering posture for production-grade code. Plans before code, simplest-correct-solution-first, ACM-grade algorithms, EXPLAIN-first databases, idempotent-atomic writes, realtime-first, concurrent-by-default, TDD-steered E2E, runtime-coherent infrastructure, maintenance and remediation of inherited or generated code. Substrate-agnostic."
     },
     {
