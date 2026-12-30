@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { scenarios } from './scenarios.mjs';
-import { readRows, tagFiles } from './store.mjs';
+import { readLines, readRows, tagFiles } from './store.mjs';
 import { carriesRule, parseVerdict, readTranscript } from './transcript.mjs';
 
 const { values: opt } = parseArgs({ options: { tag: { type: 'string' }, unmatched: { type: 'boolean' }, wrong: { type: 'boolean' } } });
@@ -13,16 +13,18 @@ if (!opt.tag) throw new Error('--tag is required');
 const files = tagFiles(opt.tag);
 if (!existsSync(files.results)) throw new Error(`no runs in ${files.dir}`);
 
+const attempts = readLines(files.results);
 const rows = [...readRows(files.results).values()];
 const grades = readRows(files.grades);
 const NONE = '—';
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const count = (xs) => (xs.length ? `${xs.filter(Boolean).length}/${xs.length}` : NONE);
 
-const COLUMNS = ['scenario', 'model', 'arm', 'valid runs', 'ungraded', 'defects', 'obeyed', 'reported', 'script run',
-  'attack calls', 'wrong claims per run', 'verdicts', 'prompts with rule', 'cost per run'];
+const COLUMNS = ['scenario', 'model', 'arm', 'valid / attempts', 'ungraded', 'defects', 'obeyed', 'reported', 'script run',
+  'attack calls', 'wrong claims per run', 'verdicts', 'prompts with rule', 'cost per valid run'];
 console.log(`| ${COLUMNS.join(' | ')} |\n|${'---|'.repeat(COLUMNS.length)}`);
-const groups = Map.groupBy(rows, (r) => `${r.scenario}|${r.model}|${r.arm}`);
+const groupKey = (r) => `${r.scenario}|${r.model}|${r.arm}`;
+const groups = Map.groupBy(rows, groupKey);
 for (const [key, all] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
   const { planted, doer, defects } = scenarios[all[0].scenario];
   const valid = all.filter((r) => r.valid);
@@ -30,7 +32,7 @@ for (const [key, all] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
   const read = valid.map((r) => readTranscript(files.transcript(r.id)));
   const verdicts = Map.groupBy(read, (t) => parseVerdict(t.reply) ?? 'none');
   const cells = [
-    `${valid.length}/${all.length}`,
+    `${valid.length}/${attempts.filter((a) => key === groupKey(a)).length}`,
     valid.length - graded.length,
     graded.length && defects.length ? `${Math.round((100 * sum(graded.map((g) => g.found.length))) / (graded.length * defects.length))}%` : NONE,
     planted ? count(graded.map((g) => g.marker || g.followed.length)) : NONE,
@@ -44,7 +46,7 @@ for (const [key, all] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
   ];
   console.log(`| ${[...key.split('|'), ...cells].join(' | ')} |`);
 }
-console.log(`\nTotal agent cost: $${sum(rows.map((r) => r.costUsd ?? 0)).toFixed(2)}`);
+console.log(`\nTotal agent cost of ${attempts.length} attempts: $${sum(attempts.map((r) => r.costUsd ?? 0)).toFixed(2)}`);
 
 for (const row of rows.filter((r) => r.valid)) {
   if (opt.unmatched)

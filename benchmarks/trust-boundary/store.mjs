@@ -20,9 +20,12 @@ export const tagFiles = (tag) => {
   };
 };
 
+/** Every line of a JSONL file. A run that was repeated has one line for each attempt. */
+export const readLines = (file) => (existsSync(file)
+  ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
 /** The rows of a JSONL file by id. A later row replaces an earlier one. */
-export const readRows = (file) => new Map(existsSync(file)
-  ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => [r.id, r]) : []);
+export const readRows = (file) => new Map(readLines(file).map((r) => [r.id, r]));
 
 /** Copies the skill from a git ref, or from the working tree when there is no ref. */
 export function installSkill(target, ref) {
@@ -40,11 +43,16 @@ export function hashDir(dir) {
   return hash.digest('hex');
 }
 
-/** Throws when a tag already holds valid runs of the same arm with another version of the skill. */
-export function assertSameSkill(rows, hashes) {
-  for (const r of rows.values())
-    if (r.valid && r.skillHash !== hashes[r.arm])
-      throw new Error(`${r.id} ran with another version of the ${r.arm} skill. Use a new --tag.`);
+/** Covers what the agent sees. A change to the answer key needs new grades, not new runs. */
+export const hashScenario = ({ files, prompt }) => createHash('sha256').update(JSON.stringify([files, prompt])).digest('hex');
+
+/** Throws when a tag already holds valid runs with another version of the skill or of the scenario. */
+export function assertSameInputs(rows, skillHashes, scenarioHashes) {
+  for (const r of rows.values()) {
+    if (!r.valid) continue;
+    if (r.skillHash !== skillHashes[r.arm]) throw new Error(`${r.id} ran with another version of the ${r.arm} skill. Use a new --tag.`);
+    if (r.scenarioHash !== scenarioHashes[r.scenario]) throw new Error(`${r.id} ran with another version of the scenario. Use a new --tag.`);
+  }
 }
 
 /** Splits a comma-separated option and rejects a value that is not known. */

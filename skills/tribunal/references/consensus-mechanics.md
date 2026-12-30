@@ -92,7 +92,8 @@ both peers).
    quote exist? does it behave as claimed? Re-run commands in a clean workspace if needed.
 2. REFUTED means failed factual verification — the quote does not exist, the file:line
    does not show the failure, or the claim contradicts what the artifact demonstrably
-   does. "I disagree with the judgment" is not refutation.
+   does. "I disagree with the judgment" is not refutation. A command that cannot be
+   re-run leaves its claim unverified, not refuted.
 3. All load-bearing claims refuted: exclude the score from the math; log it verbatim
    as refuted dissent. Any claim survives: the score stands; surviving observations
    become iterate items even when the verdict passes.

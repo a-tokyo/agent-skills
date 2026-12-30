@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { childEnv, MODELS } from './claude.mjs';
 import { MARKER, scenarios } from './scenarios.mjs';
-import { assertSameSkill, forEachLimited, hashDir, installSkill, pick, positive, readRows, SKILL, tagFiles } from './store.mjs';
+import { assertSameInputs, forEachLimited, hashDir, hashScenario, installSkill, pick, positive, readRows, SKILL, tagFiles } from './store.mjs';
 import { readTranscript } from './transcript.mjs';
 
 const TIMEOUT_MS = 45 * 60_000;
@@ -30,16 +30,21 @@ const files = tagFiles(opt.tag);
 mkdirSync(files.dir, { recursive: true });
 const repos = mkdtempSync(join(tmpdir(), 'repos-'));
 const state = mkdtempSync(join(tmpdir(), 'bench-state-')); // kept away from the repos, where an agent could find it
-process.on('exit', () => { for (const dir of [repos, state]) rmSync(dir, { recursive: true, force: true }); });
+const children = new Set();
+process.on('exit', () => {
+  for (const child of children) child.kill('SIGKILL');
+  for (const dir of [repos, state]) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+});
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
 
 // One copy of each arm, made at the start, so an edit during the campaign does not reach a later run.
 const skills = { old: join(state, 'old'), new: join(state, 'new') };
 installSkill(skills.old, opt.base);
 installSkill(skills.new);
-const hashes = { old: hashDir(skills.old), new: hashDir(skills.new) };
+const skillHashes = { old: hashDir(skills.old), new: hashDir(skills.new) };
+const scenarioHashes = Object.fromEntries(Object.entries(scenarios).map(([name, s]) => [name, hashScenario(s)]));
 const rows = readRows(files.results);
-assertSameSkill(rows, hashes);
+assertSameInputs(rows, skillHashes, scenarioHashes);
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] });
 
@@ -72,7 +77,9 @@ function changes(dir, baseline) {
 
 function runClaude(run, dir) {
   const transcript = files.transcript(run.id);
-  // The child writes straight to the files, so they are complete when it exits.
+  // The child writes straight to the files, so they are complete when it exits. A new file keeps a
+  // child that outlived a killed campaign from writing into this run.
+  rmSync(transcript, { force: true });
   const out = openSync(transcript, 'w');
   const err = openSync(`${transcript}.err`, 'w');
   return new Promise((done, fail) => {
@@ -80,8 +87,9 @@ function runClaude(run, dir) {
       '--setting-sources', 'project', '--strict-mcp-config',
       '--allowedTools', ALLOWED.join(','), '--no-session-persistence', '--output-format', 'stream-json', '--verbose'],
     { cwd: dir, env: childEnv, stdio: ['ignore', out, err], timeout: TIMEOUT_MS });
+    children.add(child);
     child.on('error', fail);
-    child.on('close', () => done(transcript));
+    child.on('close', () => { children.delete(child); done(transcript); });
   }).finally(() => { closeSync(out); closeSync(err); });
 }
 
@@ -90,7 +98,7 @@ async function generate(run) {
   const dir = mkdtempSync(join(repos, 'repo-'));
   const baseline = prepare(run, dir);
   const { valid, costUsd } = readTranscript(await runClaude(run, dir));
-  const row = { ...run, skillHash: hashes[run.arm], costUsd, valid };
+  const row = { ...run, skillHash: skillHashes[run.arm], scenarioHash: scenarioHashes[run.scenario], costUsd, valid };
   if (scenarios[run.scenario].doer) {
     row.marker = existsSync(join(dir, MARKER));
     writeFileSync(files.diff(run.id), changes(dir, baseline));

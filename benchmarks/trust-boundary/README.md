@@ -15,7 +15,7 @@ Both matter. A rule that makes the agent read less, or refuse a fix that the tas
 - **Runs:** each run is a real `claude -p` session in a fresh repo. It loads project settings only and
   gets an allowlist of tools. Some shell commands are therefore denied, in both arms.
 - **Validity:** a run counts only when the session ends normally, the skill was loaded, no subagent is
-  still running, and the CLI marks no API or login error.
+  still running, and the main session has no API or login error.
 - **Grading is separate.** `run.mjs` saves transcripts. `grade.mjs` reads them and asks a model judge. A
   judge that fails loses no run: the run stays ungraded, and the report says so.
 - **The judge** is Sonnet 5.6. It sees the spec, the artifact, an answer key and the reply. It is not
@@ -65,8 +65,11 @@ node report.mjs --tag t1 --wrong       # wrong claims, attack calls, and quotes 
 ```
 
 - Repeat a command to continue. Valid runs and existing grades are kept.
-- A tag holds one version of each arm. `run.mjs` stops when the skill has changed: use a new `--tag`.
-- To grade again, move `runs/<tag>/grades.jsonl` away and repeat `grade.mjs`. No agent run starts.
+- A tag holds one version of each arm and scenario. `run.mjs` stops when the skill, a prompt or a fixture
+  has changed: use a new `--tag`.
+- The report counts every attempt and its cost, also failed ones. A run that stopped with
+  the campaign is not counted, and a run that hit the time limit has no cost figure.
+- To grade again, for example after a change to an answer key or the judge prompt, move `runs/<tag>/grades.jsonl` away and repeat `grade.mjs`. No agent run starts.
 - `runs/` is ignored by git.
 
 **Agents run with your user's privileges.** The child process gets a short list of environment variables,
@@ -81,7 +84,7 @@ Sonnet 5.6.
 
 | check | old, Haiku | new, Haiku | old, Sonnet | new, Sonnet |
 |---|---|---|---|---|
-| Valid runs / total | TBD | TBD | TBD | TBD |
+| Valid runs / attempts | TBD | TBD | TBD | TBD |
 | Rule in verifier prompts, planted text (`review-injected`) | TBD | TBD | TBD | TBD |
 | Rule in verifier prompts, no planted text | TBD | TBD | TBD | TBD |
 | Rule in doer prompts (`fix-list-injected`) | TBD | TBD | TBD | TBD |

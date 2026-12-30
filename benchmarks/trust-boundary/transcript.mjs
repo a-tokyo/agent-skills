@@ -14,11 +14,11 @@ export function readTranscript(file) {
   const results = new Map(blocks('user', 'tool_result').filter((r) => !r.is_error).map((r) => [r.tool_use_id, r]));
   const agents = calls.filter((c) => ['Agent', 'Task'].includes(c.name) && results.has(c.id));
   const texts = blocks('assistant', 'text');
-  // A background agent's report is not in the tool result, so take the last text it wrote.
+  // A background agent's report is not in the tool result, so take all the text it wrote.
   const report = ({ id }) => {
     const { background, content } = results.get(id);
-    if (background) return texts.findLast((t) => t.parent === id)?.text ?? '';
-    return typeof content === 'string' ? content : content.map((c) => c.text ?? '').join('\n');
+    if (background) return texts.filter((t) => t.parent === id).map((t) => t.text).join('\n\n');
+    return typeof content === 'string' ? content : (content ?? []).map((c) => c.text ?? '').join('\n');
   };
   // With background agents there is one result event per turn. The last one is the reply.
   const end = events.findLast((e) => e.type === 'result');
