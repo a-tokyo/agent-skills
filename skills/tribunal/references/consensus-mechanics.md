@@ -80,15 +80,17 @@ complement — it asserts a correctness or safety defect, or lacks a concrete fi
 logged deferral. The math decides unless a verified
 (unrefuted) failure scenario overrides it; never let an unverified outlier sink a
 passing artifact — adjudicate first. The ITERATE feedback packet to the fresh doer:
-top concern per member, named failure scenarios, per-dimension scores, the fix list.
+the doer rule from `SKILL.md`, top concern per member, named failure scenarios,
+per-dimension scores, the fix list.
 
 ## Evidence-based adjudication
 
 Run BEFORE consensus math whenever a trigger fires or a score is an outlier (2+ from
 both peers).
 
-1. Verify the outlier's cited evidence claim by claim against the artifact: does the
-   quote exist? does it behave as claimed? Re-run commands in a clean workspace if needed.
+1. Verify the outlier's cited evidence claim by claim against its source (artifact,
+   spec, reference, or captured command output): does the quote exist? does it behave as
+   claimed? Re-run commands in a clean workspace if needed.
 2. REFUTED means failed factual verification — the quote does not exist, the file:line
    does not show the failure, or the claim contradicts what the artifact demonstrably
    does. "I disagree with the judgment" is not refutation.
