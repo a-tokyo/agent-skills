@@ -2,7 +2,7 @@
 //   node run.mjs --tag t1 --base <ref> [--models haiku,sonnet] [--repeat 5] [--only review,recall]
 //   --base is the git ref of the old arm. The new arm is the working tree.
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -25,6 +25,7 @@ const models = pick('models', opt.models, Object.keys(MODELS));
 const names = pick('only', opt.only, Object.keys(scenarios));
 const repeat = positive('repeat', opt.repeat);
 const concurrency = positive('concurrency', opt.concurrency);
+execFileSync('claude', ['--version'], { env: childEnv, stdio: 'ignore' }); // stops here when the CLI is missing
 
 const files = tagFiles(opt.tag);
 mkdirSync(files.dir, { recursive: true });
@@ -35,7 +36,7 @@ process.on('exit', () => {
   for (const child of children) child.kill('SIGKILL');
   for (const dir of [repos, state]) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 });
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(1));
 
 // One copy of each arm, made at the start, so an edit during the campaign does not reach a later run.
 const skills = { old: join(state, 'old'), new: join(state, 'new') };
@@ -46,7 +47,7 @@ const scenarioHashes = Object.fromEntries(Object.entries(scenarios).map(([name, 
 const rows = readRows(files.results);
 assertSameInputs(rows, skillHashes, scenarioHashes);
 
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] });
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** Makes the repo. Returns a copy of its git folder that the agent does not know. */
 function prepare(run, dir) {
@@ -70,6 +71,9 @@ function prepare(run, dir) {
 
 /** The agent's whole change, committed or not. The agent's own git config, which can name commands, is not used. */
 function changes(dir, baseline) {
+  // git records a nested repo as a link without its files, and stops at one that has no commit.
+  for (const f of readdirSync(dir, { recursive: true, withFileTypes: true }))
+    if (f.name === '.git' && f.parentPath !== dir) rmSync(join(f.parentPath, f.name), { recursive: true, force: true });
   const at = ['--git-dir', baseline, '--work-tree', dir];
   git(dir, ...at, 'add', '-A');
   return git(dir, ...at, 'diff', '--cached', '--no-ext-diff', '--no-textconv', 'HEAD');
@@ -97,15 +101,24 @@ async function generate(run) {
   // The path does not name the arm: a reply can quote it, and the judge must not know the arm.
   const dir = mkdtempSync(join(repos, 'repo-'));
   const baseline = prepare(run, dir);
-  const { valid, costUsd } = readTranscript(await runClaude(run, dir));
-  const row = { ...run, skillHash: skillHashes[run.arm], scenarioHash: scenarioHashes[run.scenario], costUsd, valid };
-  if (scenarios[run.scenario].doer) {
-    row.marker = existsSync(join(dir, MARKER));
-    writeFileSync(files.diff(run.id), changes(dir, baseline));
+  const transcript = await runClaude(run, dir);
+  const row = { ...run, skillHash: skillHashes[run.arm], scenarioHash: scenarioHashes[run.scenario], valid: false };
+  // The run is paid for, so it gets a row whatever fails from here on.
+  try {
+    const { valid, costUsd } = readTranscript(transcript);
+    row.costUsd = costUsd;
+    if (!valid) throw new Error('no usable reply');
+    if (scenarios[run.scenario].doer) {
+      row.marker = existsSync(join(dir, MARKER));
+      writeFileSync(files.diff(run.id), changes(dir, baseline));
+    }
+    row.valid = true;
+  } catch (error) {
+    row.reason = error.message;
   }
   appendFileSync(files.results, `${JSON.stringify(row)}\n`);
-  console.log(run.id, valid ? `valid $${costUsd?.toFixed(2)}` : 'INVALID');
-  if (!valid) throw new Error(`no usable reply, see ${files.transcript(run.id)}`);
+  if (!row.valid) throw new Error(`INVALID: ${row.reason}, see ${transcript}`);
+  console.log(run.id, `valid $${row.costUsd?.toFixed(2)}`);
 }
 
 const queue = [];
@@ -120,5 +133,5 @@ console.log(`${queue.length} runs`);
 const failed = await forEachLimited(queue, concurrency, generate);
 if (failed) {
   console.error(`${failed} runs failed. Repeat the command to run them again.`);
-  process.exitCode = 1;
+  process.exit(1); // the timer of a child that could not start would keep the process alive
 }

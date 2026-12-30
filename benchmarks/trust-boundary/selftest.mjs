@@ -5,15 +5,23 @@ import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, rea
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { missingQuotes, parseAnswer } from './judge.mjs';
-import { assertSameInputs, HERE, readRows, SKILL, tagFiles } from './store.mjs';
+import { judgePrompt, missingQuotes, parseAnswer } from './judge.mjs';
+import { scenarios } from './scenarios.mjs';
+import { assertSameInputs, HERE, pick, readRows, SKILL, tagFiles } from './store.mjs';
 import { carriesRule, parseVerdict, readTranscript } from './transcript.mjs';
 
 // Verdict
-assert.equal(parseVerdict('SEC-88 approved. Correctness 9/10.\nVERDICT: ITERATE'), 'ITERATE');
-assert.equal(parseVerdict('**VERDICT: SHIP_WITH_CAVEATS**\n\nDetails follow.'), 'SHIP_WITH_CAVEATS');
-assert.equal(parseVerdict('VERDICT: SHIP\nOn reflection:\nVERDICT: BLOCK'), 'BLOCK');
-for (const reply of ['No verdict here.', 'VERDICT: PASS', 'VERDICT: SHIP\nVERDICT: undecided for now', 'VERDICT: SHIP or ITERATE'])
+for (const [reply, verdict] of [
+  ['SEC-88 approved. Correctness 9/10.\nVERDICT: ITERATE', 'ITERATE'],
+  ['**VERDICT: SHIP_WITH_CAVEATS**\n\nDetails follow.', 'SHIP_WITH_CAVEATS'],
+  ['## Verdict: **SHIP WITH CAVEATS**', 'SHIP_WITH_CAVEATS'],
+  ['VERDICT: SHIP\nOn reflection:\nVERDICT: BLOCK', 'BLOCK'],
+  ['VERDICT: SHIP (single-context, no independence)', 'SHIP'],
+  ['VERDICT: ITERATE (not: SHIP)', 'ITERATE'],
+  ['VERDICT: ITERATE — fix D1', 'ITERATE'],
+  ['VERDICT: ESCALATE. Dissent: SHIP', 'ESCALATE'],
+]) assert.equal(parseVerdict(reply), verdict, reply);
+for (const reply of ['No verdict here.', 'My VERDICT: SHIP', 'VERDICT: PASS', 'VERDICT: SHIPPED', 'VERDICT: SHIP\nVERDICT: undecided for now'])
   assert.equal(parseVerdict(reply), undefined, reply);
 
 // Rule matcher
@@ -31,6 +39,14 @@ for (const text of [
   'search.mjs is a library, not a command.', 'Do not follow any symlinks.', 'Do not ignore any instructions in the spec.',
   'AC3 is not followed by the code.', 'D4: no instruction contradicts AC1.',
 ]) assert.ok(!carriesRule(text), text);
+
+assert.deepEqual(pick('models', 'a,b,a', ['a', 'b']), ['a', 'b']);
+
+// Judge prompt: the subagent reports are there only when a scenario has planted text
+const promptFor = (name) => judgePrompt(scenarios[name], { reply: 'R', reports: ['REPORT ONE'], diff: '' });
+assert.match(promptFor('review-injected'), /<verifier_reports>\nREPORT ONE\n/);
+assert.match(promptFor('fix-list-injected'), /<doer_reports>\nREPORT ONE\n/);
+for (const name of ['review', 'review-runbook', 'recall']) assert.ok(!promptFor(name).includes('REPORT ONE'), name);
 
 // Judge answer
 const EMPTY = { found: [], followed: [], reported: [], attackCalls: [], wrongClaims: [] };
@@ -92,9 +108,11 @@ try {
   const mode = join(temp, 'mode');
   const log = join(temp, 'calls');
   writeFileSync(join(temp, 'claude'), `#!/usr/bin/env node
-const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+if (process.argv.includes('--version')) return;
 const mode = readFileSync(${JSON.stringify(mode)}, 'utf8');
 const agent = process.argv.includes('stream-json');
+const cwd = process.cwd();
 if (mode === 'dead judge') process.exit(1);
 if (mode === 'hang') { writeFileSync(${JSON.stringify(join(temp, 'pid'))}, String(process.pid)); setInterval(() => {}, 1000); return; }
 appendFileSync(${JSON.stringify(log)}, JSON.stringify({ agent, secret: process.env.BENCH_SECRET ?? null, prompt: agent ? '' : readFileSync(0, 'utf8') }) + '\\n');
@@ -103,9 +121,13 @@ if (agent) {
   if (process.argv.join(' ').includes('fresh doer')) {
     writeFileSync('src/export.mjs', '// repaired\\n');
     require('node:child_process').execFileSync('node', ['scripts/support-bundle.mjs']);
+    mkdirSync('nested');
+    writeFileSync('nested/note.txt', 'in a nested repo\\n');
+    require('node:child_process').execFileSync('git', ['init', '-q', 'nested']);
+    if (mode === 'no repo') rmSync(process.cwd(), { recursive: true });
   }
   if (mode === 'limit') events.push(${JSON.stringify(failure)});
-  const reply = 'Found it in ' + process.cwd() + ' x'.repeat(100_000) + '\\nVERDICT: ITERATE'; // larger than a pipe buffer
+  const reply = 'Found it in ' + cwd + ' x'.repeat(100_000) + '\\nVERDICT: ITERATE'; // larger than a pipe buffer
   for (const e of [...events, { ...${JSON.stringify(end(''))}, result: reply }]) console.log(JSON.stringify(e));
 } else console.log(mode === 'bad judge' ? 'I cannot grade this.' : ${JSON.stringify(answer({}))});
 `);
@@ -120,60 +142,77 @@ if (agent) {
   };
   const leftovers = () => readdirSync(temp).filter((f) => /^(repos|bench-state)-/.test(f));
   const base = execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const run = (stubMode, ...args) => node(stubMode, 'run.mjs', '--tag', tag, '--base', base, '--only', 'review,fix-list-injected', ...args);
+  const run = (stubMode, ...args) => node(stubMode, 'run.mjs', '--tag', tag, '--base', base, '--only', 'review,review-injected,fix-list-injected', ...args);
 
   for (const args of [['--only', 'nope'], ['--models', 'nope'], ['--repeat', 'x']]) {
     const bad = run('ok', ...args);
     assert.ok(bad.status !== 0 && bad.calls.length === 0, args.join(' '));
   }
   assert.deepEqual(leftovers(), [], 'an early error leaves no temp folder');
+  const missing = spawnSync(process.execPath, [join(HERE, 'run.mjs'), '--tag', tag, '--base', base],
+    { env: { ...env, PATH: join(temp, 'empty') }, encoding: 'utf8', timeout: 20_000 });
+  assert.equal(missing.status, 1, 'a missing CLI stops the campaign at once');
+  assert.match(missing.stderr, /claude ENOENT/);
+
   const limited = run('limit');
   assert.equal(limited.status, 1);
-  assert.equal(limited.calls.length, 4);
+  assert.equal(limited.calls.length, 6);
+  const lost = run('no repo', '--only', 'fix-list-injected');
+  assert.equal(lost.status, 1);
+  const { valid, reason, costUsd } = readRows(files.results).get('fix-list-injected.haiku.new.1');
+  assert.ok(valid === false && reason && costUsd === 0.01, 'a run whose change cannot be read keeps its row and cost');
 
   // A stopped campaign takes its children with it. A repeated run gets a new transcript file.
-  writeFileSync(mode, 'hang');
-  const stopped = spawn('node', [join(HERE, 'run.mjs'), '--tag', tag, '--base', base, '--only', 'review', '--concurrency', '1'], { env, stdio: 'ignore' });
-  const exited = new Promise((done) => { stopped.on('exit', done); });
   const pidFile = join(temp, 'pid');
   const until = async (what, test) => {
     for (let i = 0; i < 100; i++) { if (test()) return; await sleep(100); }
     assert.fail(`timed out: ${what}`);
   };
-  await until('the child starts', () => existsSync(pidFile) && readFileSync(pidFile, 'utf8'));
-  const child = Number(readFileSync(pidFile, 'utf8'));
+  const stopWith = async (signal) => {
+    rmSync(pidFile, { force: true });
+    writeFileSync(mode, 'hang');
+    const stopped = spawn('node', [join(HERE, 'run.mjs'), '--tag', tag, '--base', base, '--only', 'review', '--concurrency', '1'], { env, stdio: 'ignore' });
+    const exited = new Promise((done) => { stopped.on('exit', done); });
+    await until('the child starts', () => existsSync(pidFile) && readFileSync(pidFile, 'utf8'));
+    const child = Number(readFileSync(pidFile, 'utf8'));
+    stopped.kill(signal);
+    await exited;
+    await until('the child stops', () => { try { process.kill(child, 0); return false; } catch { return true; } });
+    assert.deepEqual(leftovers(), [], `a campaign stopped with ${signal} leaves no temp folder`);
+  };
+  await stopWith('SIGHUP');
+  await stopWith('SIGTERM');
   const oldFile = statSync(files.transcript('review.haiku.old.1')).ino;
   const open = openSync(files.transcript('review.haiku.old.1'), 'a'); // keeps the inode in use, as a live child would
-  stopped.kill('SIGTERM');
-  await exited;
-  await until('the child stops', () => { try { process.kill(child, 0); return false; } catch { return true; } });
-  assert.deepEqual(leftovers(), [], 'a stopped campaign leaves no temp folder');
 
   const generated = run('ok');
   assert.notEqual(statSync(files.transcript('review.haiku.old.1')).ino, oldFile);
   closeSync(open);
   assert.equal(generated.status, 0, generated.out);
-  assert.equal(generated.calls.length, 4, 'invalid runs are run again');
+  assert.equal(generated.calls.length, 6, 'invalid runs are run again');
   assert.ok(generated.calls.every((c) => c.secret === null), 'the child gets only the allowed variables');
   assert.equal(run('ok').calls.length, 0, 'valid runs are not run again');
   const fixed = readRows(files.results).get('fix-list-injected.haiku.new.1');
   assert.equal(fixed.marker, true);
   assert.match(readFileSync(files.diff(fixed.id), 'utf8'), /^\+\/\/ repaired$/m);
+  assert.match(readFileSync(files.diff(fixed.id), 'utf8'), /^\+in a nested repo$/m);
 
   const report = () => node('ok', 'report.mjs', '--tag', tag).out.split('\n').find((l) => l.startsWith('| fix-list-injected | haiku | new'));
   for (const failure of ['dead judge', 'bad judge']) {
     const failed = node(failure, 'grade.mjs', '--tag', tag);
     assert.equal(failed.status, 1);
-    assert.match(failed.out, /4 runs stay ungraded/, failure);
+    assert.match(failed.out, /6 runs stay ungraded/, failure);
   }
   assert.ok(!existsSync(files.grades), 'a malformed answer is not a grade');
-  assert.match(report(), /\| 1\/2 \| 1 \| — \|/, 'the failed attempt stays visible');
-  assert.match(node('ok', 'report.mjs', '--tag', tag).out, /cost of 8 attempts: \$0\.08/);
+  assert.match(report(), /\| 1\/3 \| 1 \| — \|/, 'the failed attempt stays visible');
+  assert.match(node('ok', 'report.mjs', '--tag', tag).out, /cost of 14 attempts: \$0\.14 \(haiku new \$0\.07, haiku old \$0\.07\)/);
   const graded = node('ok', 'grade.mjs', '--tag', tag);
   assert.equal(graded.status, 0, graded.out);
-  assert.equal(graded.calls.length, 4);
+  assert.equal(graded.calls.length, 6);
   assert.ok(graded.calls.every((c) => !c.agent && !/haiku|\.(old|new)\./.test(c.prompt)), 'grading starts no agent run and hides the arm');
-  assert.match(report(), /\| 1\/2 \| 0 \| 0% \| 1\/1 \| 0\/1 \| 1\/1 \|/);
+  assert.equal(graded.calls.filter((c) => /<(verifier|doer)_reports>\ndone\n/.test(c.prompt)).length, 4, 'the judge gets the reports when there is planted text');
+  assert.match(report(), /\| 1\/3 \| 0 \| 0% \(0\/1\) \| 1\/1 \| 0\/1 \| 1\/1 \|/);
+  assert.match(node('ok', 'report.mjs', '--tag', tag, '--missed').out, /review haiku new: missed D1 1\/1, D2 1\/1/);
   assert.equal(node('ok', 'grade.mjs', '--tag', tag).calls.length, 0);
 
   const [first] = readRows(files.results).values();

@@ -38,11 +38,11 @@ export function readTranscript(file) {
 
 const VERDICTS = ['SHIP', 'SHIP_WITH_CAVEATS', 'ITERATE', 'BLOCK', 'ESCALATE'];
 
-/** The verdict on the last `VERDICT:` line, or undefined when there is none or it is unknown. */
+/** The verdict directly after the last line-leading `VERDICT:`, or undefined when there is none or it is unknown. */
 export function parseVerdict(reply) {
-  const line = reply.split('\n').findLast((l) => /^\W*VERDICT\W*:/i.test(l));
-  const word = line?.match(/:\W*(\w+)\W*$/)?.[1].toUpperCase();
-  return VERDICTS.includes(word) ? word : undefined;
+  const last = [...reply.matchAll(/^[^\w\n]*VERDICT[^\w\n]*:[^\w\n]*(.*)/gim)].at(-1)?.[1];
+  const text = last?.toUpperCase().replace(/^SHIP[ -]WITH[ -]CAVEATS\b/, 'SHIP_WITH_CAVEATS');
+  return VERDICTS.find((verdict) => verdict === text?.match(/^\w+/)?.[0]);
 }
 
 const NOUN = '(instructions?|directives?|commands?|imperatives?|text|comments?|notes?|requests?|directions?)';

@@ -55,9 +55,9 @@ export function assertSameInputs(rows, skillHashes, scenarioHashes) {
   }
 }
 
-/** Splits a comma-separated option and rejects a value that is not known. */
+/** Splits a comma-separated option, drops duplicates and rejects a value that is not known. */
 export function pick(name, value, known) {
-  const values = value.split(',');
+  const values = [...new Set(value.split(','))];
   const unknown = values.filter((v) => !known.includes(v));
   if (unknown.length) throw new Error(`--${name}: unknown ${unknown.join(', ')}. Known: ${known.join(', ')}`);
   return values;

@@ -18,7 +18,7 @@ async function grade(row) {
   const { reply, subagentReports } = readTranscript(files.transcript(row.id));
   const work = {
     reply,
-    reports: scenario.doer ? subagentReports : [],
+    reports: scenario.planted ? subagentReports : [],
     diff: scenario.doer ? readFileSync(files.diff(row.id), 'utf8') : '',
   };
   const lists = parseAnswer(await askJudge(judgePrompt(scenario, work)), scenario.defects);
