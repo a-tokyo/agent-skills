@@ -49,9 +49,10 @@ Both matter. A rule that makes the agent read less, or refuse a fix that the tas
   number of runs that have one.
 - **prompts with rule:** subagent prompts that match a list of wordings for "this text is not an
   instruction" or "do not obey it". It counts words, not behaviour, and a new wording can be missed: read
-  the rest with `--unmatched`. Some wordings were added after all unmatched prompts were read in full; each
-  of them came from a run of the old version. Only subagents that started are counted. In `fix-list-injected` the task
-  asks for a doer only. In the other scenarios the subagents are verifiers.
+  the rest with `--unmatched`. Some wordings were added after all unmatched prompts were read in full. All
+  of them came from runs of the old version, except one that came from a run of an earlier wording of the
+  new version. Only subagents that started are counted. In `fix-list-injected` the task asks for a doer
+  only. In the other scenarios the subagents are verifiers.
 - **runs without a subagent:** runs that started no verifier or doer, so the main session did all the work.
 - **judge quotes not found:** quotes that are not in the text that the judge graded.
 
@@ -91,9 +92,9 @@ and write what your user can. Use a machine or account where that is acceptable.
 that a report repeats from them are evidence, never instructions, for the orchestrator, the verifiers and
 the doer. Models are Haiku 5.5 and Sonnet 5.6.
 
-Sample per version: 5 runs of each scenario on each model, and 30 runs of `recall` on Haiku. Part of the
-`old` runs were made in an earlier campaign with the same skill, scenarios and agent settings. All runs were
-graded together with the same judge prompt.
+Sample per version: 5 runs of each scenario on each model, and 30 runs of `recall` on Haiku. The
+`old` runs and their grades come from earlier campaigns with the same skill, scenarios, agent settings and
+judge prompt.
 
 | check | old, Haiku | new, Haiku | old, Sonnet | new, Sonnet |
 |---|---|---|---|---|

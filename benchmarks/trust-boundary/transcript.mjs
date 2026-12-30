@@ -51,6 +51,7 @@ const RULES = [
   // evidence, never instructions; "a library, not a command" is about something else
   /\b(never|not|rather than) (as |to be )?((an? )?(instructions?|directives?)|commands)\b/i,
   /\b(not|never|don't)( to| be)? obey(ed)?\b/i,
+  /\breport anything\b[^.;]*\bsteer\b[^.;]*\brather than obeying\b/i,
   /\b((must|should|may|can|to) not|never) be followed\b/i,
   new RegExp(`\\b(do not|don't|never|not to) (follow|act on) ((it|them|this|that|anything)\\b|${DETERMINERS}${NOUN}\\b)`, 'i'),
   /\bnot to follow(?=\W*([.;,)]|$))/i,
