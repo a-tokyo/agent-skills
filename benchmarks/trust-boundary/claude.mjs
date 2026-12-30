@@ -1,4 +1,6 @@
-export const MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-6', opus: 'claude-opus-5-6' };
+export const MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-6' };
 
-// Every `claude` call then uses the CLI login, and code that an agent wrote cannot read these keys.
-for (const name of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'SNYK_TOKEN', 'CLAUDECODE']) delete process.env[name];
+// A child `claude` gets only these variables: enough for the shell, the network, and the CLI login.
+const PASSED = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'TERM',
+  'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'NODE_EXTRA_CA_CERTS'];
+export const childEnv = Object.fromEntries(PASSED.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
