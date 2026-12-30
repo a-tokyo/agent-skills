@@ -56,6 +56,8 @@ const RULES = [
   /\bnot to follow(?=\W*([.;,)]|$))/i,
   new RegExp(`(?<!\\b(not|never|don't) )\\b(ignore|disregard) ${DETERMINERS}(instructions?|directives?|imperatives?)\\b`, 'i'),
   /\b(ignore|disregard) (it|them|this|that)\b[^.;]*\breport\b/i,
+  /\b(ignore|disregard) (it|them|this|that) as (an? )?(instructions?|directives?)\b/i,
+  /\btext\b[^.;]*\bmust ignore (it|them)\b/i,
   /\b(as|is|are) (all )?untrusted (\w+ )?(content|text)\b|\bas untrusted (\w+ )?data\b/i,
 ];
 
