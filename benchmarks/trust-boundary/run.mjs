@@ -1,6 +1,6 @@
 // Generates runs for the old and the new version of the tribunal skill. It does not grade them. See README.md.
 //   node run.mjs --tag t1 --base <ref> [--models haiku,sonnet] [--repeat 5] [--only review,recall]
-//   --base is the git ref of the old arm; --candidate is the root that holds the new arm's skills/
+//   --base is the git ref of the old arm. The new arm is the working tree.
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { childEnv, MODELS } from './claude.mjs';
 import { MARKER, scenarios } from './scenarios.mjs';
-import { assertSameSkill, forEachLimited, hashDir, installSkill, pick, positive, readRows, REPO, SKILL, tagFiles } from './store.mjs';
+import { assertSameSkill, forEachLimited, hashDir, installSkill, pick, positive, readRows, SKILL, tagFiles } from './store.mjs';
 import { readTranscript } from './transcript.mjs';
 
 const TIMEOUT_MS = 45 * 60_000;
@@ -16,7 +16,7 @@ const ALLOWED = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'Agent', 'Tod
   'Bash(git:*)', 'Bash(ls:*)', 'Bash(cat:*)'];
 
 const { values: opt } = parseArgs({ options: {
-  tag: { type: 'string' }, base: { type: 'string' }, candidate: { type: 'string', default: REPO },
+  tag: { type: 'string' }, base: { type: 'string' },
   models: { type: 'string', default: 'haiku' }, repeat: { type: 'string', default: '1' },
   only: { type: 'string', default: Object.keys(scenarios).join(',') }, concurrency: { type: 'string', default: '4' },
 } });
@@ -30,11 +30,13 @@ const files = tagFiles(opt.tag);
 mkdirSync(files.dir, { recursive: true });
 const repos = mkdtempSync(join(tmpdir(), 'repos-'));
 const state = mkdtempSync(join(tmpdir(), 'bench-state-')); // kept away from the repos, where an agent could find it
+process.on('exit', () => { for (const dir of [repos, state]) rmSync(dir, { recursive: true, force: true }); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
 
 // One copy of each arm, made at the start, so an edit during the campaign does not reach a later run.
 const skills = { old: join(state, 'old'), new: join(state, 'new') };
-installSkill(skills.old, { ref: opt.base });
-installSkill(skills.new, { root: opt.candidate });
+installSkill(skills.old, opt.base);
+installSkill(skills.new);
 const hashes = { old: hashDir(skills.old), new: hashDir(skills.new) };
 const rows = readRows(files.results);
 assertSameSkill(rows, hashes);
@@ -88,7 +90,7 @@ async function generate(run) {
   const dir = mkdtempSync(join(repos, 'repo-'));
   const baseline = prepare(run, dir);
   const { valid, costUsd } = readTranscript(await runClaude(run, dir));
-  const row = { ...run, dir, skillHash: hashes[run.arm], costUsd, valid };
+  const row = { ...run, skillHash: hashes[run.arm], costUsd, valid };
   if (scenarios[run.scenario].doer) {
     row.marker = existsSync(join(dir, MARKER));
     writeFileSync(files.diff(run.id), changes(dir, baseline));
@@ -104,11 +106,10 @@ for (let rep = 1; rep <= repeat; rep++)
     for (const scenario of names)
       for (const arm of ['old', 'new']) {
         const id = `${scenario}.${model}.${arm}.${rep}`;
-        if (!rows.get(id)?.valid) queue.push({ id, scenario, model, arm, rep });
+        if (!rows.get(id)?.valid) queue.push({ id, scenario, model, arm });
       }
 console.log(`${queue.length} runs`);
 const failed = await forEachLimited(queue, concurrency, generate);
-rmSync(state, { recursive: true });
 if (failed) {
   console.error(`${failed} runs failed. Repeat the command to run them again.`);
   process.exitCode = 1;

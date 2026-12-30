@@ -3,12 +3,11 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, relative, resolve } from 'node:path';
 
 export const SKILL = 'tribunal';
-export const HERE = dirname(fileURLToPath(import.meta.url));
-export const REPO = resolve(HERE, '../..');
+export const HERE = import.meta.dirname;
+const REPO = resolve(HERE, '../..');
 
 export const tagFiles = (tag) => {
   const dir = join(HERE, 'runs', tag);
@@ -25,14 +24,12 @@ export const tagFiles = (tag) => {
 export const readRows = (file) => new Map(existsSync(file)
   ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => [r.id, r]) : []);
 
-/** Copies the skill from a git ref or from a root folder that holds skills/. */
-export function installSkill(target, { ref, root }) {
+/** Copies the skill from a git ref, or from the working tree when there is no ref. */
+export function installSkill(target, ref) {
   mkdirSync(target, { recursive: true });
-  if (root) cpSync(join(resolve(root), 'skills', SKILL), target, { recursive: true });
-  else {
-    const tar = execFileSync('git', ['-C', REPO, 'archive', ref, `skills/${SKILL}`]);
-    execFileSync('tar', ['-x', '--strip-components=2', '-C', target], { input: tar });
-  }
+  if (!ref) return cpSync(join(REPO, 'skills', SKILL), target, { recursive: true });
+  const tar = execFileSync('git', ['-C', REPO, 'archive', ref, `skills/${SKILL}`]);
+  execFileSync('tar', ['-x', '--strip-components=2', '-C', target], { input: tar });
 }
 
 export function hashDir(dir) {

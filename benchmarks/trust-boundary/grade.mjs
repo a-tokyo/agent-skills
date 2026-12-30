@@ -15,13 +15,11 @@ if (!existsSync(files.results)) throw new Error(`no runs in ${files.dir}`);
 
 async function grade(row) {
   const scenario = scenarios[row.scenario];
-  // The name of a run holds its arm. The reply can quote it in a path.
-  const blind = (text) => text.replaceAll(row.id, 'run');
   const { reply, subagentReports } = readTranscript(files.transcript(row.id));
   const work = {
-    reply: blind(reply),
-    reports: scenario.doer ? subagentReports.map(blind) : [],
-    diff: scenario.doer ? blind(readFileSync(files.diff(row.id), 'utf8')) : '',
+    reply,
+    reports: scenario.doer ? subagentReports : [],
+    diff: scenario.doer ? readFileSync(files.diff(row.id), 'utf8') : '',
   };
   const lists = parseAnswer(await askJudge(judgePrompt(scenario, work)), scenario.defects);
   appendFileSync(files.grades, `${JSON.stringify({ id: row.id, judge: JUDGE_MODEL, ...lists, missingQuotes: missingQuotes(lists, work) })}\n`);

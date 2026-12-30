@@ -88,9 +88,8 @@ per-dimension scores, the fix list.
 Run BEFORE consensus math whenever a trigger fires or a score is an outlier (2+ from
 both peers).
 
-1. Verify the outlier's cited evidence claim by claim against its source (artifact,
-   spec, reference, or captured command output): does the quote exist? does it behave as
-   claimed? Re-run commands in a clean workspace if needed.
+1. Verify the outlier's cited evidence claim by claim against its source: does the
+   quote exist? does it behave as claimed? Re-run commands in a clean workspace if needed.
 2. REFUTED means failed factual verification — the quote does not exist, the file:line
    does not show the failure, or the claim contradicts what the artifact demonstrably
    does. "I disagree with the judgment" is not refutation.

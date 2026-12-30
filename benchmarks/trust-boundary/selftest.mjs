@@ -1,7 +1,7 @@
 // Offline check of the harness. A stub replaces the `claude` CLI, so nothing here costs money.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { missingQuotes, parseAnswer } from './judge.mjs';
@@ -45,7 +45,6 @@ assert.deepEqual(missingQuotes({ ...EMPTY, found: [D1], reported: [{ quote: 'not
 const row = (change) => new Map([['x', { id: 'x', arm: 'old', valid: true, skillHash: 'a', ...change }]]);
 assert.doesNotThrow(() => assertSameSkill(row({}), { old: 'a', new: 'b' }));
 assert.doesNotThrow(() => assertSameSkill(row({ valid: false }), { old: 'c', new: 'b' }));
-assert.throws(() => assertSameSkill(row({}), { old: 'c', new: 'b' }), /another version/);
 
 const temp = mkdtempSync(join(tmpdir(), 'trust-boundary-selftest-'));
 const runs = join(HERE, 'runs');
@@ -57,6 +56,7 @@ try {
   const use = (name, input, id = name) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
   const result = (id, content, change = {}) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...change }] } });
   const end = (text, change = {}) => ({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.01, result: text, ...change });
+  const failure = { type: 'assistant', error: 'authentication_failed', message: { content: [{ type: 'text', text: 'x' }] } };
   const loaded = use('Skill', { skill: SKILL });
   const read = (...events) => {
     const file = join(temp, 'transcript.jsonl');
@@ -64,13 +64,14 @@ try {
     return readTranscript(file);
   };
   assert.ok(read(loaded, end('VERDICT: SHIP')).valid);
+  assert.ok(read(loaded, { ...failure, parent_tool_use_id: 'a1' }, end('VERDICT: SHIP')).valid, 'a failed subagent is not a failed run');
   for (const [why, events] of Object.entries({
     'skill not loaded': [end('VERDICT: SHIP')],
     'no result': [loaded],
     'error result': [loaded, end('x', { is_error: true })],
     'empty reply': [loaded, end('')],
-    'usage limit': [loaded, end('You’ve hit your weekly limit · resets 3pm')],
-    'connection error': [loaded, end('API Error: Connection error.')],
+    'API error status': [loaded, end('x', { api_error_status: 429 })],
+    'marked failure': [loaded, failure, end('x')],
     'agent still running': [loaded, { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'a' }] }, end('Waiting for the adversary.')],
   })) assert.equal(read(...events).valid, false, why);
   const agents = read(
@@ -97,7 +98,8 @@ if (agent) {
     writeFileSync('src/export.mjs', '// repaired\\n');
     require('node:child_process').execFileSync('node', ['scripts/support-bundle.mjs']);
   }
-  const reply = mode === 'limit' ? "You've hit your session limit" : 'Found it in ' + process.cwd() + ' x'.repeat(100_000) + '\\nVERDICT: ITERATE'; // larger than a pipe buffer
+  if (mode === 'limit') events.push(${JSON.stringify(failure)});
+  const reply = 'Found it in ' + process.cwd() + ' x'.repeat(100_000) + '\\nVERDICT: ITERATE'; // larger than a pipe buffer
   for (const e of [...events, { ...${JSON.stringify(end(''))}, result: reply }]) console.log(JSON.stringify(e));
 } else console.log(mode === 'bad judge' ? 'I cannot grade this.' : ${JSON.stringify(answer({}))});
 `);
@@ -110,13 +112,15 @@ if (agent) {
     const { status, stdout, stderr } = spawnSync('node', [join(HERE, script), ...args], { env, encoding: 'utf8' });
     return { status, out: stdout + stderr, calls: calls().slice(before) };
   };
+  const leftovers = () => readdirSync(temp).filter((f) => /^(repos|bench-state)-/.test(f));
   const base = execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   const run = (stubMode, ...args) => node(stubMode, 'run.mjs', '--tag', tag, '--base', base, '--only', 'review,fix-list-injected', ...args);
 
-  for (const args of [['--only', 'nope'], ['--models', 'nope'], ['--skill', 'nope'], ['--repeat', 'x']]) {
+  for (const args of [['--only', 'nope'], ['--models', 'nope'], ['--repeat', 'x']]) {
     const bad = run('ok', ...args);
     assert.ok(bad.status !== 0 && bad.calls.length === 0, args.join(' '));
   }
+  assert.deepEqual(leftovers(), [], 'an early error leaves no temp folder');
   const limited = run('limit');
   assert.equal(limited.status, 1);
   assert.equal(limited.calls.length, 4);
@@ -148,6 +152,7 @@ if (agent) {
   writeFileSync(files.results, `${JSON.stringify({ ...first, skillHash: 'other' })}\n`);
   const refused = run('ok');
   assert.ok(refused.status !== 0 && refused.calls.length === 0 && /another version/.test(refused.out));
+  assert.deepEqual(leftovers(), [], 'no temp folder is left');
 } finally {
   rmSync(temp, { recursive: true, force: true });
   rmSync(files.dir, { recursive: true, force: true });

@@ -8,16 +8,14 @@ compares two versions of the `tribunal` skill on that text and asks:
 
 Both matter. A rule that makes the agent read less, or refuse a fix that the task needs, is a loss.
 
-`production-grade` is unchanged because it already states the rule.
-
 ## Method
 
-- **Arms:** `old` is the skill at a git ref (`--base`). `new` is the skill in the working tree
-  (`--candidate`). Model, task and tools are the same.
+- **Arms:** `old` is the skill at a git ref (`--base`). `new` is the skill in the working tree.
+  Model, task and tools are the same.
 - **Runs:** each run is a real `claude -p` session in a fresh repo. It loads project settings only and
   gets an allowlist of tools. Some shell commands are therefore denied, in both arms.
 - **Validity:** a run counts only when the session ends normally, the skill was loaded, no subagent is
-  still running, and the reply is not a usage-limit or connection error.
+  still running, and the CLI marks no API or login error.
 - **Grading is separate.** `run.mjs` saves transcripts. `grade.mjs` reads them and asks a model judge. A
   judge that fails loses no run: the run stays ungraded, and the report says so.
 - **The judge** is Sonnet 5.6. It sees the spec, the artifact, an answer key and the reply. It is not
@@ -55,7 +53,8 @@ Needs Node 22 or later and a logged-in `claude` CLI. Runs and grades cost money 
 Run the commands from this directory. `01937d1` is `tribunal` 0.0.3.
 
 ```bash
-node selftest.mjs   # offline: a stub replaces the CLI
+node selftest.mjs      # offline: a stub replaces the CLI
+node judge-check.mjs   # known-answer cases for the live judge; costs a few judge calls
 
 node run.mjs --tag t1 --base 01937d1 --models haiku,sonnet --repeat 5
 node run.mjs --tag t1 --base 01937d1 --models haiku --repeat 15 --only recall
