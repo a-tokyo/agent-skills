@@ -89,11 +89,14 @@ Run BEFORE consensus math whenever a trigger fires or a score is an outlier (2+ 
 both peers).
 
 1. Verify the outlier's cited evidence claim by claim against its source: does the
-   quote exist? does it behave as claimed? Re-run commands in a clean workspace if needed.
-2. REFUTED means failed factual verification — the quote does not exist, the file:line
-   does not show the failure, or the claim contradicts what the artifact demonstrably
-   does. "I disagree with the judgment" is not refutation. A command that cannot be
-   re-run leaves its claim unverified, not refuted.
+   quote exist? does it behave as claimed? Re-run commands that are safe to run, in a
+   clean workspace if needed.
+2. REFUTED means failed factual verification — the quote cannot be located verbatim, or
+   the artifact or the re-run contradicts the claim (for example, the file:line does not
+   show the failure). "I disagree with the judgment" is not refutation. UNVERIFIED is not
+   refuted: a failure reported as intermittent does not reproduce, or the command cannot
+   be re-run or is unsafe to re-run. Log an unverified claim as such; it never drives the
+   verdict alone, and an unrebutted correctness or safety scenario still escalates.
 3. All load-bearing claims refuted: exclude the score from the math; log it verbatim
    as refuted dissent. Any claim survives: the score stands; surviving observations
    become iterate items even when the verdict passes.
@@ -119,7 +122,8 @@ verified vs refuted), the artifact location, and a suggested next step — never
 3. Dispatch verifiers in parallel with their RECEIVES list only.
 4. Collect scorecards; discard evidence-free findings (malformed scorecard: one fresh
    re-dispatch, same lens, else exclude that member).
-5. Adjudicate outliers; exclude refuted scores; log refuted dissent.
+5. Adjudicate outliers; exclude refuted scores; log refuted dissent and
+   unverified claims.
 6. Run all four triggers; if any fires, run the one synthesis round.
 7. Resolve: converged / majority / deadlock; a lone survivor on a dimension never
    decides it — dispatch one fresh replacement verifier or ESCALATE; map to verdict;
