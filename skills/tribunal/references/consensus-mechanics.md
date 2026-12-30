@@ -93,10 +93,12 @@ both peers).
    clean workspace if needed.
 2. REFUTED means failed factual verification — the quote cannot be located verbatim, or
    the artifact or the re-run contradicts the claim (for example, the file:line does not
-   show the failure). "I disagree with the judgment" is not refutation. UNVERIFIED is not
-   refuted: a failure reported as intermittent does not reproduce, or the command cannot
-   be re-run or is unsafe to re-run. Log an unverified claim as such; it never drives the
-   verdict alone, and an unrebutted correctness or safety scenario still escalates.
+   show the failure). A passing re-run refutes only a deterministic failure. "I disagree
+   with the judgment" is not refutation. UNVERIFIED is not refuted: the re-run passes but
+   the failure can depend on timing, order, concurrency, or environment, whether or not the
+   verifier called it intermittent; or the command cannot be re-run or is unsafe to re-run.
+   Log an unverified claim as such; it never drives the verdict alone, and an unrebutted
+   correctness or safety scenario still escalates.
 3. All load-bearing claims refuted: exclude the score from the math; log it verbatim
    as refuted dissent. Any claim survives: the score stands; surviving observations
    become iterate items even when the verdict passes.

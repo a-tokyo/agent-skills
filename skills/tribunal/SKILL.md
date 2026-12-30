@@ -87,12 +87,13 @@ against pre-declared criteria, adjudicated to a ship decision). Never nest tribu
    report, and re-runs only commands that are safe to run. Each finding that fails the
    check is one of two things:
    - **Refuted** — the quote cannot be located verbatim, or the artifact or the re-run
-     contradicts the claim. Discard the finding. Factually refuted scores are EXCLUDED and
-     logged as refuted dissent.
-   - **Unverified** — a failure reported as intermittent does not reproduce, or the command
-     cannot be re-run or is unsafe to re-run. Log the finding as unverified. It never drives
-     the verdict alone, but invariant 3 still applies: an unrebutted correctness or safety
-     scenario escalates.
+     contradicts the claim (a passing re-run refutes only a deterministic failure). Discard
+     the finding. Factually refuted scores are EXCLUDED and logged as refuted dissent.
+   - **Unverified** — the re-run passes but the failure can depend on timing, order,
+     concurrency, or environment, whether or not the verifier called it intermittent; or the
+     command cannot be re-run or is unsafe to re-run. Log the finding as unverified. It never
+     drives the verdict alone, but invariant 3 still applies: an unrebutted correctness or
+     safety scenario escalates.
 
    Adjudicate on evidence — never average disagreement away.
 
@@ -184,11 +185,12 @@ correctness/safety concern you believe cannot be rebutted.]
 Inputs: frozen criteria; dimensions/weights/target; artifact (fetchable address — commit/branch/URI — plus the diff inline); round index and remaining budget; references; verification commands (you may run them); known risks; operative skills (named — load them; if you cannot, say so).
 Rules: score each dimension separately, 1-10, with confidence 0.0-1.0; every
 claim cites a verbatim quote, file:line, or the exact command with its output.
-For an intermittent failure, give the number of tries and the number of failures.
+For a failure that can depend on timing, order, concurrency, or environment, say so
+and give the number of tries and the number of failures.
 Citations WILL be checked at their source: quotes are grepped, safe commands are
 re-run. A finding is discarded when its quote cannot be located, or the artifact or
-the re-run contradicts it. It stays unverified when an intermittent failure does not
-reproduce, or the command cannot be re-run safely.
+the re-run contradicts it. It stays unverified when such a failure does not
+reproduce, labelled or not, or the command cannot be re-run safely.
 Output: per-dimension score + confidence + evidence; top concern;
 recommendation SHIP|SHIP_WITH_CAVEATS|ITERATE|BLOCK; escalation if any.
 ```
