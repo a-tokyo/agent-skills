@@ -33,7 +33,8 @@ disputed set is the union of flagged dimensions.
 3. **Opposition veto** — the adversary scores any dimension at 1. Automatic.
 4. **Confidence divergence** — confidence below 0.5 against above 0.8 on one dimension.
 
-No trigger and no score excluded in adjudication: consensus reached, compute the score.
+No trigger, no score excluded in adjudication, and no unverified correctness or safety
+scenario: consensus reached, compute the score.
 
 ## Synthesis round
 
@@ -47,7 +48,7 @@ Exactly one — more rounds converge to the most verbose member, not the most co
    the strongest opposing argument. Undisputed dimensions are frozen.
 3. A member whose score was excluded as refuted sits out that dimension. If exclusions
    resolve every flagged dimension (re-run the triggers on survivors), skip synthesis.
-   Exception: a score excluded as unverified raised a correctness or safety scenario. Then
+   Exception: an unverified correctness or safety scenario, even if its score stands. Then
    run the one round on that scenario too, with that member in it: peers rebut it with a
    cited reason why it cannot occur, or confirm it at file:line.
 
@@ -70,8 +71,8 @@ Target supplied by the criteria (default 0.80 normalized).
 |---|---|
 | overall >= target, no dimension blocked, no surviving blocking caveat, no verified correctness or safety scenario | SHIP |
 | caveat band [target - 0.10, target), only non-blocking caveats | SHIP_WITH_CAVEATS |
-| overall < target - 0.10; a surviving blocking caveat; or a blocked dimension whose causes are all localized, enumerable fixes (regardless of overall) — with a mandatory fix list | ITERATE |
-| a blocked dimension, or a verified correctness or safety scenario, whose causes are structural (redesign, not enumerable localized fixes) or unsafe to proceed past | BLOCK, regardless of overall; wins over ITERATE |
+| overall < target - 0.10; a surviving blocking caveat that a doer can fix; a verified correctness or safety scenario with a local fix; or a blocked dimension whose causes are all localized, enumerable fixes (regardless of overall) — with a mandatory fix list | ITERATE |
+| a blocked dimension, or a verified correctness or safety scenario that a doer can fix, whose causes are structural (redesign, not enumerable localized fixes), or unsafe to proceed past with no local fix | BLOCK, regardless of overall; wins over ITERATE |
 | deadlock; an unrebutted correctness or safety scenario that is unverified or that no doer can fix; or budgets exhausted | ESCALATE |
 
 A **blocked dimension** needs a MAJORITY at 3 or below — a lone low score is a logged
@@ -97,9 +98,9 @@ both peers).
    quote exist? does it behave as claimed? Re-run commands that are safe to run, in a
    clean workspace if needed.
 2. REFUTED means failed factual verification — the quote cannot be located verbatim, or
-   the artifact or the re-run contradicts the claim (for example, the file:line does not
-   show the failure). A passing re-run refutes only a deterministic failure. "I disagree
-   with the judgment" is not refutation. UNVERIFIED is not refuted: the artifact does not
+   the artifact or the re-run contradicts the claim (for example, the code at file:line
+   does not do what the claim says). A passing re-run refutes only a deterministic failure.
+   "I disagree with the judgment" is not refutation. UNVERIFIED is not refuted: the artifact does not
    contradict the claim, but the re-run passes and the failure can depend on timing, order,
    concurrency, or environment, whether or not the verifier called it intermittent; or the
    command cannot be re-run safely. A failure that the code at file:line proves is verified,
@@ -134,12 +135,12 @@ verified, refuted, unverified), the artifact location, and a suggested next step
    re-dispatch, same lens, else exclude that member).
 5. Adjudicate outliers; exclude scores whose load-bearing claims are all
    refuted or unverified; log them as dissent.
-6. Run all four triggers; if any fires, or an excluded unverified score raised a
-   correctness or safety scenario, run the one synthesis round.
+6. Run all four triggers; if any fires, or a correctness or safety scenario is
+   unverified, run the one synthesis round.
 7. Resolve: converged / majority / deadlock; a lone survivor on a dimension never
    decides it — dispatch one fresh replacement verifier or ESCALATE; map to verdict;
-   honor an `ESCALATE:` unless it is refuted or rebutted, or verified (then the verdict
-   table decides: a local fix is ITERATE).
+   honor an `ESCALATE:` unless it is refuted or rebutted, or verified and a doer can
+   fix it (then the verdict table decides: a local fix is ITERATE).
 8. Record round verdicts, dissents (incl. refuted and unverified), caveats, and panel-rounds-used in the
    closing summary (and the PR/commit if one exists) — not as committed files; a gitignored
    `.tribunal/` scratch file only if the run is too large to hold in context.
