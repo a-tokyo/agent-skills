@@ -49,7 +49,7 @@ Ways tribunal runs go wrong, each with the observable symptom.
 - SYMPTOM: BLOCK or "needs a rewrite" on an artifact whose defects are all localized
   one-line fixes; iteration stalls on a verdict the evidence does not support.
 - FIX: verdict severity tracks repairability — local fixes are ITERATE with a fix
-  list; BLOCK requires a majority-blocked dimension or a structural defect.
+  list; BLOCK requires a structural defect, or one that is unsafe to proceed past.
 
 ## Rubber-stamp panel
 - SYMPTOM: unanimous quick SHIPs, no quoted evidence, no findings, on a non-trivial slice.

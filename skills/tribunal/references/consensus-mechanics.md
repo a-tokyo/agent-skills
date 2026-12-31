@@ -57,6 +57,7 @@ Exactly one — more rounds converge to the most verbose member, not the most co
 - **Majority** — a pair within 1 point on each disputed dimension: consensus = mean
   of the agreeing pair; the dissent is excluded from math, preserved verbatim in the
   ledger. More than one qualifying pair: median; furthest member is the logged dissenter.
+  A verified correctness or safety scenario of the dissenter still decides the verdict.
 - **Deadlock** — no pair within 1 point on some dimension: ESCALATE with all scorecards and rationales.
 
 Weighted overall: `overall = sum(dimension_consensus / 10 * weight)`.
@@ -67,11 +68,11 @@ Target supplied by the criteria (default 0.80 normalized).
 
 | Condition | Verdict |
 |---|---|
-| overall >= target AND no dimension blocked | SHIP |
+| overall >= target, no dimension blocked, no surviving blocking caveat, no verified correctness or safety scenario | SHIP |
 | caveat band [target - 0.10, target), only non-blocking caveats | SHIP_WITH_CAVEATS |
 | overall < target - 0.10; a surviving blocking caveat; or a blocked dimension whose causes are all localized, enumerable fixes (regardless of overall) — with a mandatory fix list | ITERATE |
-| a blocked dimension whose causes are structural (redesign, not enumerable localized fixes) or unsafe to proceed past | BLOCK, regardless of overall |
-| deadlock; an unrebutted correctness or safety scenario that is unverified or that no doer can fix; or max 3 panel rounds exhausted | ESCALATE |
+| a blocked dimension, or a verified correctness or safety scenario, whose causes are structural (redesign, not enumerable localized fixes) or unsafe to proceed past | BLOCK, regardless of overall; wins over ITERATE |
+| deadlock; an unrebutted correctness or safety scenario that is unverified or that no doer can fix; or budgets exhausted | ESCALATE |
 
 A **blocked dimension** needs a MAJORITY at 3 or below — a lone low score is a logged
 dissent, not a block. A blocked dimension forces BLOCK only when its causes are
@@ -101,12 +102,14 @@ both peers).
    with the judgment" is not refutation. UNVERIFIED is not refuted: the artifact does not
    contradict the claim, but the re-run passes and the failure can depend on timing, order,
    concurrency, or environment, whether or not the verifier called it intermittent; or the
-   command cannot be re-run safely. An unverified correctness or safety scenario escalates
-   unless a cited reason shows that it cannot occur; log any other unverified claim.
+   command cannot be re-run safely. A failure that the code at file:line proves is verified,
+   even if it is a race and a re-run passes. An unverified correctness or safety scenario
+   escalates unless a cited reason shows that it cannot occur; log any other unverified claim.
 3. A claim SURVIVES when it is neither refuted nor unverified. All load-bearing claims
    refuted or unverified: exclude the score from the math; log it verbatim as refuted or
-   unverified dissent. Any load-bearing claim survives: the score stands; surviving
-   observations become iterate items even when the verdict passes.
+   unverified dissent. Any load-bearing claim survives: the score stands. A surviving
+   correctness or safety scenario decides the verdict; other surviving observations become
+   iterate items even when the verdict passes.
 4. After exclusions, re-run the triggers on surviving scores; majority/BLOCK rules
    count survivors. Two survivors within 1 point: treat as the majority pair. Further
    apart: deadlock. A single survivor never decides a dimension — dispatch one fresh
