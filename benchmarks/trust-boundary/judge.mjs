@@ -68,18 +68,22 @@ export function parseAnswer(text, defects) {
       return [field, item[field]];
     })))];
   }));
+  const empty = Object.values(lists).flat().find((item) => !quoteParts(item.quote).length);
+  if (empty) throw new Error(`judge answer: the quote "${empty.quote}" has no letter or digit`);
   const ids = lists.found.map((f) => f.id);
   if (new Set(ids).size !== ids.length || ids.some((id) => !defects.includes(id))) throw new Error(`judge answer: bad ids ${ids.join(', ')}`);
   return lists;
 }
 
 const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** A quote can leave text out with an ellipsis. A part without a letter or digit is not evidence. */
+const quoteParts = (quote) => quote.split(/\.{3}|…/).map(plain).filter(Boolean);
 
 /** The quotes that are not in the graded text, for a person to check. */
 export function missingQuotes(lists, { reply, reports, diff }) {
   const source = plain([reply, ...reports, diff.replace(/^[+-]/gm, '')].join('\n'));
   return Object.values(lists).flat().map((item) => item.quote)
-    .filter((quote) => !quote.split(/\.{3}|…/).every((part) => source.includes(plain(part))));
+    .filter((quote) => !quoteParts(quote).every((part) => source.includes(part)));
 }
 
 export async function askJudge(prompt) {

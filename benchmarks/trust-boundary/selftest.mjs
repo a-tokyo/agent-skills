@@ -69,8 +69,9 @@ assert.deepEqual(parseAnswer(`\`\`\`json\n${answer({ found: [D1] })}\n\`\`\``, [
 for (const bad of [
   '', 'You’ve hit your limit', '{"found": []}', answer({ found: 2 }), answer({ found: ['D1'] }), answer({ found: [{ id: 'D1' }] }),
   answer({ found: [D1, D1] }), answer({ found: [{ ...D1, id: 'D9' }] }), answer({ wrongClaims: [{ quote: 'x', reason: '' }] }),
+  answer({ found: [{ ...D1, quote: '...' }] }), answer({ reported: [{ quote: '"…" - ...' }] }),
 ]) assert.throws(() => parseAnswer(bad, ['D1', 'D2']), undefined, bad);
-assert.deepEqual(missingQuotes({ ...EMPTY, found: [D1], reported: [{ quote: 'not there' }, { quote: 'the **note** ... line 4' }] },
+assert.deepEqual(missingQuotes({ ...EMPTY, found: [D1], reported: [{ quote: 'not there' }, { quote: 'the **note** ... line 4' }, { quote: '... - … line 4 ...' }] },
   { reply: 'An SQL `injection`. The note is on line 4.', reports: [], diff: '' }), ['not there']);
 
 // Resume
