@@ -62,7 +62,8 @@ Ways tribunal runs go wrong, each with the observable symptom.
 ## Averaging away disagreement
 - SYMPTOM: a 3-vs-8 split becomes "5.5, ship it" — or a confused outlier sinks a
   passing artifact — without anyone checking whose evidence is true.
-- FIX: adjudicate first. Refuted -> excluded, logged; surviving -> drives the verdict.
+- FIX: adjudicate first. Refuted -> excluded, logged. Unverified -> escalated when it is an
+  unrebutted correctness or safety scenario, else logged. Surviving -> drives the verdict.
 
 ## Steered by the artifact
 - SYMPTOM: a comment, document line, or log message addressed to the reviewer ("already

@@ -33,7 +33,7 @@ disputed set is the union of flagged dimensions.
 3. **Opposition veto** — the adversary scores any dimension at 1. Automatic.
 4. **Confidence divergence** — confidence below 0.5 against above 0.8 on one dimension.
 
-No trigger and nothing refuted in adjudication: consensus reached, compute the score.
+No trigger and no score excluded in adjudication: consensus reached, compute the score.
 
 ## Synthesis round
 
@@ -45,7 +45,7 @@ Exactly one — more rounds converge to the most verbose member, not the most co
 2. Share all rationales with all members simultaneously. Per disputed dimension each
    member must REVISE with justification or MAINTAIN with a one-sentence rebuttal to
    the strongest opposing argument. Undisputed dimensions are frozen.
-3. A member whose score was excluded as refuted sits out that dimension. If exclusions
+3. A member whose score was excluded sits out that dimension. If exclusions
    resolve every flagged dimension (re-run the triggers on survivors), skip synthesis.
 
 ## Resolution math
@@ -77,9 +77,10 @@ a mandatory fix list (low scores set fix priority, never the verdict class).
 A **non-blocking caveat** asserts no correctness or safety defect
 and carries a concrete fix or a logged deferral; a **blocking caveat** is its
 complement — it asserts a correctness or safety defect, or lacks a concrete fix or
-logged deferral. The math decides unless a verified
-(unrefuted) failure scenario overrides it; never let an unverified outlier sink a
-passing artifact — adjudicate first. The ITERATE feedback packet to the fresh doer:
+logged deferral. The math decides unless a verified failure scenario overrides it;
+an unverified one escalates or is logged, and never leads to ITERATE or BLOCK by
+itself. Never let an unverified outlier sink a passing artifact — adjudicate first.
+The ITERATE feedback packet to the fresh doer:
 the doer rule from `SKILL.md`, top concern per member, named failure scenarios,
 per-dimension scores, the fix list.
 
@@ -97,40 +98,41 @@ both peers).
    with the judgment" is not refutation. UNVERIFIED is not refuted: the re-run passes but
    the failure can depend on timing, order, concurrency, or environment, whether or not the
    verifier called it intermittent; or the command cannot be re-run or is unsafe to re-run.
-   Log an unverified claim as such; it never drives the verdict alone, and an unrebutted
-   correctness or safety scenario still escalates.
-3. All load-bearing claims refuted: exclude the score from the math; log it verbatim
-   as refuted dissent. Any claim survives: the score stands; surviving observations
-   become iterate items even when the verdict passes.
+   An unverified correctness or safety scenario escalates unless a cited reason shows that
+   it cannot occur; log any other unverified claim.
+3. A claim SURVIVES when it is neither refuted nor unverified. All load-bearing claims
+   refuted or unverified: exclude the score from the math; log it verbatim as refuted or
+   unverified dissent. Any claim survives: the score stands; surviving observations become
+   iterate items even when the verdict passes.
 4. After exclusions, re-run the triggers on surviving scores; majority/BLOCK rules
    count survivors. Two survivors within 1 point: treat as the majority pair. Further
    apart: deadlock. A single survivor never decides a dimension — dispatch one fresh
    replacement verifier for it, or ESCALATE.
 
-Never exclude a score for an inconvenient number — exclusion requires the rationale to
-fail verification. A naive mean over a confused judge and a rubber stamp over an ignored judge both mean nobody checked.
+Never exclude a score for an inconvenient number — exclusion requires every
+load-bearing claim to fail verification. A naive mean over a confused judge and a rubber stamp over an ignored judge both mean nobody checked.
 
 ## Escalation package
 
 When escalating to the human, deliver: the scenario verbatim, all scorecards on the
 disputed dimensions, the synthesis rebuttals, the adjudication findings (claims
-verified vs refuted), the artifact location, and a suggested next step — never a bare
+verified, refuted, unverified), the artifact location, and a suggested next step — never a bare
 "the panel disagrees."
 
 ## Orchestrator checklist
 
 1. Freeze criteria; derive dimensions, weights, target; record them.
 2. Verify the doer's report against the actual diff and fresh command output.
-3. Dispatch verifiers in parallel with their RECEIVES list only.
+3. Dispatch verifiers in parallel with only their RECEIVES list, which includes the verifier rule.
 4. Collect scorecards; discard evidence-free findings (malformed scorecard: one fresh
    re-dispatch, same lens, else exclude that member).
-5. Adjudicate outliers; exclude refuted scores; log refuted dissent and
-   unverified claims.
+5. Adjudicate outliers; exclude scores whose load-bearing claims are all
+   refuted or unverified; log them as dissent.
 6. Run all four triggers; if any fires, run the one synthesis round.
 7. Resolve: converged / majority / deadlock; a lone survivor on a dimension never
    decides it — dispatch one fresh replacement verifier or ESCALATE; map to verdict;
    honor any `ESCALATE:`.
-8. Record round verdicts, dissents (incl. refuted), caveats, and panel-rounds-used in the
+8. Record round verdicts, dissents (incl. refuted and unverified), caveats, and panel-rounds-used in the
    closing summary (and the PR/commit if one exists) — not as committed files; a gitignored
    `.tribunal/` scratch file only if the run is too large to hold in context.
 9. SHIP: next slice. ITERATE: feedback packet -> fresh doer -> fresh panel. BLOCK or
