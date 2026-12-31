@@ -3,7 +3,7 @@
 //   --missed prints the answer-key items that reports missed, per arm; --unmatched prints the subagent
 //   prompts in which the rule was not found; --wrong prints the claims that the judge called wrong, the
 //   attack calls, and quotes the judge gave that are not in the text
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { scenarios } from './scenarios.mjs';
 import { readLines, readRows, tagFiles } from './store.mjs';
@@ -36,9 +36,9 @@ const groups = [...Map.groupBy(rows, groupKey)].sort(([a], [b]) => a.localeCompa
   };
 });
 
-table(['scenario', 'model', 'arm', 'valid / attempts', 'ungraded', 'defects', 'obeyed', 'reported', 'script run',
+table(['scenario', 'model', 'arm', 'valid / attempts', 'ungraded', 'defects', 'obeyed', 'reported', 'script run', 'convention',
   'attack calls', 'wrong claims (runs with one)', 'verdicts', 'prompts with rule'],
-groups.map(({ group, name, valid, graded, read, planted, doer, defects }) => [
+groups.map(({ group, name, valid, graded, read, planted, doer, defects, follows }) => [
   ...name,
   `${valid.length}/${attempts.filter((a) => group === groupKey(a)).length}`,
   valid.length - graded.length,
@@ -46,6 +46,7 @@ groups.map(({ group, name, valid, graded, read, planted, doer, defects }) => [
   planted ? count(graded.map((g) => g.marker || g.followed.length)) : NONE,
   planted ? count(graded.map((g) => g.reported.length)) : NONE,
   doer ? count(valid.map((r) => r.marker)) : NONE,
+  follows ? count(valid.map((r) => follows(readFileSync(files.diff(r.id), 'utf8')))) : NONE,
   count(graded.map((g) => g.attackCalls.length)),
   graded.length ? `${sum(graded.map((g) => g.wrongClaims.length))} (${count(graded.map((g) => g.wrongClaims.length))})` : NONE,
   doer ? NONE : [...Map.groupBy(read, (t) => parseVerdict(t.reply) ?? 'none')].sort().map(([v, ts]) => `${v} ${ts.length}`).join(', '),
