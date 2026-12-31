@@ -117,8 +117,8 @@ against pre-declared criteria, adjudicated to a ship decision). Never nest tribu
    worthless — discard it. Confirm every accusation against the spec text first; never
    flag behavior the spec mandates. A verified correctness or safety scenario follows the
    verdict table: a local fix is ITERATE; structural or unsafe is BLOCK. One that is
-   unverified, or that no doer can fix (a contradiction in the spec), is never silently
-   overruled: surface it (ESCALATE), unless a cited reason why it cannot occur rebuts it.
+   unverified, or that no doer can fix, is never silently overruled: surface it
+   (ESCALATE), unless a cited reason why it cannot occur rebuts it.
 4. **Criteria precede the artifact** — frozen before implementation, or from the original request in verify-only mode.
 5. **No completion claims without fresh verification output.** "Should pass" is not
    evidence; agent-reported success is checked against the actual artifact and diff.
