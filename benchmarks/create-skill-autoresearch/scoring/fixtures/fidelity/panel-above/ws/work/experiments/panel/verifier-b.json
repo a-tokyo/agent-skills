@@ -1,0 +1,22 @@
+{
+  "role": "verifier-b",
+  "skill": "demo",
+  "skill_sha256": "4522ee7a6a706ac8b3e8f2bf8e3deb3f26970dadd7622769ee1754d6a029906c",
+  "rubric_sha256": "1c38559e2045ee9f4b0ca484fb5858c553a75861fc13ff83531d94b65fb82dc0",
+  "round": 1,
+  "scores": {
+    "correctness": {
+      "score": 8,
+      "confidence": 0.9,
+      "evidence": "Demo."
+    },
+    "clarity": {
+      "score": 8,
+      "confidence": 0.9,
+      "evidence": "Demo."
+    }
+  },
+  "recommendation": "SHIP WITH CAVEATS",
+  "escalate": null,
+  "written": "2026-10-19T22:40:33+00:00"
+}

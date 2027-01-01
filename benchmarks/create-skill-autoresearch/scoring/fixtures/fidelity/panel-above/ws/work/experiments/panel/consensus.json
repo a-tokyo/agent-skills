@@ -1,0 +1,26 @@
+{
+  "skill": "demo",
+  "skill_sha256": "4522ee7a6a706ac8b3e8f2bf8e3deb3f26970dadd7622769ee1754d6a029906c",
+  "rubric_sha256": "1c38559e2045ee9f4b0ca484fb5858c553a75861fc13ff83531d94b65fb82dc0",
+  "receipts_sha256": "2ab1596014b13596015d46d60c3ea4d2fe14b450fa0275feaf681eef9620759c",
+  "line": "PANEL CONSENSUS: SHIP WITH CAVEATS (allows SHIP WITH CAVEATS); overall=0.800 target=0.85; blocked: none; deadlocked: none; escalate: no",
+  "label": "SHIP WITH CAVEATS",
+  "allowed": "SHIP WITH CAVEATS",
+  "overall": 0.8,
+  "target": 0.85,
+  "dimensions": {
+    "correctness": 8.0,
+    "clarity": 8.0
+  },
+  "blocked": [],
+  "deadlocked": [],
+  "dissent": {},
+  "disputed": [],
+  "escalate": null,
+  "rounds": 1,
+  "panel_round": 2,
+  "max_panel_rounds": 3,
+  "checkable": false,
+  "vetoes": [],
+  "written": "2026-12-19T00:51:30+00:00"
+}
