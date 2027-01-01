@@ -62,9 +62,10 @@ way there by triangulating across independent readers.
 | With tribunal | ~9.5 / 10 | caught and escalated a spec contradiction |
 | Single pass | 8.35 / 10 | shipped the same contradiction silently |
 
-**Across every run** — each model, each task, fixtures and real production code alike — the
-verdict was correct and **no run produced a hallucinated or false-positive finding** (every
-cited line is grep-checked; refuted scores are dropped, not averaged).
+**In the runs behind these two tables**, the verdict was correct and no run produced a
+hallucinated or false-positive finding (every cited line is grep-checked; refuted scores are
+dropped, not averaged). Later runs on the same review fixture did produce some false positives:
+see the [trust-boundary benchmark](https://github.com/a-tokyo/agent-skills/tree/main/benchmarks/trust-boundary).
 
 **Where the gains concentrate:** largest for smaller/cheaper models and multi-part work; on a
 frontier model already strong at single-pass review the margin narrows. Pairing an inexpensive
@@ -72,7 +73,7 @@ model with tribunal can approach a larger model's result at lower cost.
 
 Full method, fixtures, answer keys, and reproduce steps — plus a deterministic
 operative-skill propagation-fidelity check — live in
-[benchmarks/tribunal/](../../benchmarks/tribunal/).
+[benchmarks/tribunal/](https://github.com/a-tokyo/agent-skills/tree/main/benchmarks/tribunal).
 
 ## Usage
 

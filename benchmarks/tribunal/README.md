@@ -127,10 +127,12 @@ Honest caveats, straight from the harness analysis:
 - **The lift concentrates on smaller/cheaper models and multi-part work.** On a
   frontier model already strong at single-pass review the margin is small (+0.06–0.09);
   the hardest composition defects elude both arms.
-- **The robust, tier-independent wins:** the correct verdict every time, **zero
-  hallucinated / false-positive findings** (every cited line is grep-checked; refuted
+- **The tier-independent wins in these runs:** the correct verdict every time, zero
+  hallucinated / false-positive findings (every cited line is grep-checked; refuted
   scores are dropped, not averaged), and catching *some* cross-class defects a single
-  pass misses. It is NOT "makes a frontier model dramatically better."
+  pass misses. It is NOT "makes a frontier model dramatically better." Later runs on the
+  `recall-task` fixture did produce some false positives: see
+  [`trust-boundary/`](../trust-boundary/).
 
 ### Scope of these numbers vs. the v0.0.2 change
 
